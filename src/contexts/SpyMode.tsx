@@ -3,6 +3,7 @@ import { useAccount } from 'wagmi'
 import { isAddress, getAddress } from 'viem'
 import { isSolAddr, isSvmChain } from '../utils/address'
 import { useSolWallet } from '../wallet/solana'
+import { SOLANA_CHAIN_ID } from '../config/flags'
 
 interface SpyModeState {
   /** A checksummed 0x address, or a base58 Solana one kept verbatim. */
@@ -82,3 +83,20 @@ export function useSpyAccount(chainId?: string): ViewAccount {
     return { address, isConnected: !!address }
   }, [isSpyMode, spyAddress, svm, sol, evm])
 }
+
+/** The read account of each VM — for views whose selection spans both (Unified). */
+export interface VmAccounts {
+  evm?: string
+  sol?: string
+}
+
+/** `useSpyAccount` for both VMs at once, same spy rules. */
+export function useVmAccounts(): VmAccounts {
+  const { address: evm } = useSpyAccount()
+  const { address: sol } = useSpyAccount(SOLANA_CHAIN_ID)
+  return useMemo(() => ({ evm, sol }), [evm, sol])
+}
+
+/** The account that reads `chainId`: the Solana one on `solana`, the EVM one elsewhere. */
+export const accountOn = (accounts: VmAccounts, chainId: string): string | undefined =>
+  isSvmChain(chainId) ? accounts.sol : accounts.evm

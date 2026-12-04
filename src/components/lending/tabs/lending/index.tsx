@@ -247,7 +247,8 @@ export function LendingDashboard({
   const { data: configGroups, isLoading: isConfigLoading } = usePoolConfigData(
     chainId,
     selectedLender,
-    maxRiskScore
+    maxRiskScore,
+    allPools
   )
 
   // Late-binding half of the hand-off. The pools and the config groups are two

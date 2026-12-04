@@ -18,6 +18,7 @@ import {
   TAB_CHAIN_MODE,
   TAB_HAS_LENDER,
   sameVmSelection,
+  TAB_MIXES_VMS,
 } from '../../utils/routes'
 import type { SubTab } from '../../utils/routes'
 import { useChainSelection, usePersistChainSelection } from '../../hooks/useChainSelection'
@@ -113,8 +114,9 @@ export function LenderTab() {
     maxChains,
   } = useChainSelection(activeTab, chainIdParam)
   const persistChains = usePersistChainSelection()
-  // One account per VM, and the selection never mixes VMs (`sameVmSelection`):
-  // its primary chain says whether "you" is the EVM or the Solana wallet.
+  // One account per VM. Outside `TAB_MIXES_VMS` the selection is one VM
+  // (`sameVmSelection`), so its primary chain says whether "you" is the EVM or
+  // the Solana wallet. Unified reads per chain and ignores this one.
   const { address: account } = useSpyAccount(primaryChainId)
   const isMultiChain = chainMode === 'multi'
 
@@ -147,7 +149,7 @@ export function LenderTab() {
   const setSelectedChains = useCallback(
     (next: string[]) => {
       if (next.length === 0) return
-      next = sameVmSelection(chainIds, next)
+      if (!TAB_MIXES_VMS[activeTab]) next = sameVmSelection(chainIds, next)
       persistChains(next, chainMode)
       // The lender segment is chain-scoped, so a chain change drops it and
       // lets the auto-select effect below pick a valid one for the new chain.

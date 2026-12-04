@@ -8,10 +8,16 @@ import {
   type EarnPositionSourceStatus,
   type EarnPositionTotals,
 } from '../../sdk/earn-helper'
+import { accountOn, type VmAccounts } from '../../contexts/SpyMode'
 
 export interface UseEarnPositionsParams {
   chainIds: string[]
-  account?: string
+  /**
+   * The reading account per VM. Each chain is read with its own VM's account,
+   * so a selection may mix EVM chains and Solana; a chain whose VM has no
+   * account is not requested.
+   */
+  accounts: VmAccounts
   venueKind?: 'lending' | 'vault'
   includeZero?: boolean
   enabled?: boolean
@@ -83,7 +89,7 @@ const QUERY_OPTIONS = {
  * `mergeEarnPositions`.
  */
 export function useEarnPositions(params: UseEarnPositionsParams): UseEarnPositionsResult {
-  const { chainIds, account, venueKind, includeZero = false, enabled = true } = params
+  const { chainIds, accounts, venueKind, includeZero = false, enabled = true } = params
 
   // Sorted + de-duplicated so a reorder never re-keys a query.
   const chains = useMemo(
@@ -91,8 +97,6 @@ export function useEarnPositions(params: UseEarnPositionsParams): UseEarnPositio
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [chainIds.join(',')]
   )
-
-  const queryEnabled = enabled && !!account && chains.length > 0
 
   /**
    * One request per (chain, HALF) — not per chain.
@@ -108,23 +112,27 @@ export function useEarnPositions(params: UseEarnPositionsParams): UseEarnPositio
    */
   const requests = useMemo(
     () =>
-      chains.flatMap((chainId) =>
-        (venueKind ? [venueKind] : (['lending', 'vault'] as const)).map((half) => ({
+      chains.flatMap((chainId) => {
+        const account = accountOn(accounts, chainId)
+        if (!account) return []
+        return (venueKind ? [venueKind] : (['lending', 'vault'] as const)).map((half) => ({
           chainId,
+          account,
           half,
         }))
-      ),
-    [chains, venueKind]
+      }),
+    [chains, venueKind, accounts]
   )
+  const queryEnabled = enabled && requests.length > 0
 
   const results = useQueries({
-    queries: requests.map(({ chainId, half }) => ({
-      queryKey: ['earnPositions', chainId, account ?? '', half, includeZero ? '1' : '0'],
+    queries: requests.map(({ chainId, account, half }) => ({
+      queryKey: ['earnPositions', chainId, account, half, includeZero ? '1' : '0'],
       enabled: queryEnabled,
       queryFn: async () => {
         const res = await fetchEarnPositions({
           chainIds: [chainId],
-          account: account!,
+          account,
           venueKind: half,
           includeZero,
         })

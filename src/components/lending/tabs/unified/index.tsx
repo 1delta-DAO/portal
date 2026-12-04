@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useEarnCatalog } from '../../../../hooks/earn/useEarnCatalog'
 import { useEarnPositions } from '../../../../hooks/earn/useEarnPositions'
 import { useEarnVocabulary } from '../../../../hooks/earn/useEarnVocabulary'
-import { useSpyAccount } from '../../../../contexts/SpyMode'
+import { accountOn, useVmAccounts } from '../../../../contexts/SpyMode'
 import { useRiskMode } from '../../../../contexts/RiskMode'
 import { useTokenListsMultiChain } from '../../../../hooks/useTokenLists'
 import { useIsMobile } from '../../../../hooks/useIsMobile'
@@ -135,8 +135,16 @@ export function UnifiedEarnTab({ chainIds, enabled = true }: UnifiedTabProps) {
     ? (filters.pageSize as number)
     : DEFAULT_PAGE_SIZE
 
-  // The selection is one VM (`sameVmSelection`), so its first chain picks the account.
-  const { address: account } = useSpyAccount(chainIds[0])
+  // The selection may mix EVM chains and Solana (`TAB_MIXES_VMS`): each chain
+  // is read with its own VM's wallet. `account` is the identity of what is
+  // read — every distinct wallet the selection uses — and empty when none is.
+  const accounts = useVmAccounts()
+  const account = useMemo(
+    () =>
+      [...new Set(chainIds.map((c) => accountOn(accounts, c)).filter(Boolean))].join(',') ||
+      undefined,
+    [accounts, chainIds]
+  )
 
   // The SHARED risk tolerance — the toolbar selector every other tab obeys.
   // Read from the context rather than taken as a prop so there is one value,
@@ -199,7 +207,7 @@ export function UnifiedEarnTab({ chainIds, enabled = true }: UnifiedTabProps) {
   // closed.
   const positions = useEarnPositions({
     chainIds,
-    account,
+    accounts,
     enabled: enabled && !!account,
   })
 

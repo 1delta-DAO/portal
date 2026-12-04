@@ -106,7 +106,22 @@ export function parseChainIds(segment: string | undefined): string[] {
 }
 
 /**
- * A multi-chain selection never mixes VMs: the connected account is one per
+ * Tabs whose selection may mix EVM chains and Solana: every read there is
+ * per chain, with that chain's VM's wallet (`useVmAccounts`). Everywhere
+ * else one account serves the whole selection, so it stays one VM.
+ */
+export const TAB_MIXES_VMS: Record<SubTab, boolean> = {
+  earn: false,
+  unified: true,
+  optimize: false,
+  lending: false,
+  trading: false,
+  swap: false,
+  xswap: false,
+}
+
+/**
+ * Outside `TAB_MIXES_VMS`, a multi-chain selection never mixes VMs: the connected account is one per
  * VM, and every data hook reads ONE account for the whole selection. When
  * `next` would mix them, the chain just added wins and brings its VM along —
  * picking Solana into an EVM set leaves Solana alone, picking an EVM chain

@@ -254,7 +254,8 @@ export function TradingDashboard({
   const { data: configGroups, isLoading: isConfigLoading } = usePoolConfigData(
     chainId,
     selectedLender,
-    maxRiskScore
+    maxRiskScore,
+    allPools
   )
 
   // Note: choosing the default config (the user's active e-mode, else the top

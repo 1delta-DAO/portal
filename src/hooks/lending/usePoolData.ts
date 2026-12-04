@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
   fetchLenders,
@@ -9,7 +10,9 @@ import type {
   LenderInfoMap,
   LenderSummary,
   PoolConfigGroup,
+  PoolDataItem,
 } from '../../sdk/lending-helper/marketTypes'
+import { withDerivedConfigGroups } from '../../sdk/lending-helper/configGroups'
 
 // The /lending/latest wire types, transform and fetchers live in
 // `sdk/lending-helper/fetchMarkets`; these hooks are only the react-query
@@ -82,9 +85,19 @@ export function useLendingLatest(
 
 /**
  * Fetches pool data grouped by e-mode / pool configuration for a specific chain + lender.
+ *
+ * Pass the lender's loaded markets as `pools` and an empty answer falls back to
+ * groups derived from them (`withDerivedConfigGroups`): a lender with no config
+ * rows — or whose only config the risk ceiling dropped — still has the default
+ * config its markets sit in.
  */
-export function usePoolConfigData(chainId: string, lenderKey: string, maxRiskScore = 4) {
-  return useQuery<PoolConfigGroup[]>({
+export function usePoolConfigData(
+  chainId: string,
+  lenderKey: string,
+  maxRiskScore = 4,
+  pools?: PoolDataItem[]
+) {
+  const query = useQuery<PoolConfigGroup[]>({
     queryKey: ['poolsByConfig', chainId, lenderKey, maxRiskScore],
     queryFn: () => fetchPoolsByConfig(chainId, lenderKey, maxRiskScore),
     enabled: !!chainId && !!lenderKey,
@@ -92,4 +105,9 @@ export function usePoolConfigData(chainId: string, lenderKey: string, maxRiskSco
     staleTime: 5_000,
     retry: 1,
   })
+  const data = useMemo(
+    () => withDerivedConfigGroups(query.data, pools, lenderKey, chainId),
+    [query.data, pools, lenderKey, chainId]
+  )
+  return { ...query, data }
 }

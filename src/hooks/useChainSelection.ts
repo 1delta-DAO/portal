@@ -3,6 +3,7 @@ import { useCallback, useMemo } from 'react'
 import {
   MAX_MULTI_CHAINS,
   TAB_CHAIN_MODE,
+  TAB_MIXES_VMS,
   parseChainIds,
   type ChainMode,
   type SubTab,
@@ -82,9 +83,12 @@ export function useChainSelection(tab: SubTab, chainIdParam: string | undefined)
     else resolved = storedSingle.length ? storedSingle : storedMulti
 
     if (resolved.length === 0) resolved = [FALLBACK_CHAIN]
-    // A hand-written or stale URL can mix VMs; the selection never does
-    // (`sameVmSelection`) — the first chain's VM wins.
-    resolved = resolved.filter((c) => isSvmChain(c) === isSvmChain(resolved[0]))
+    // A hand-written or stale URL — or Unified's selection, which may mix
+    // VMs — reaching a tab that does not (`TAB_MIXES_VMS`): the first chain's
+    // VM wins.
+    if (!TAB_MIXES_VMS[tab]) {
+      resolved = resolved.filter((c) => isSvmChain(c) === isSvmChain(resolved[0]))
+    }
 
     // A single-chain tab reached with a multi-chain URL (tab switch, shared
     // link) collapses to the first entry rather than erroring.
@@ -97,7 +101,7 @@ export function useChainSelection(tab: SubTab, chainIdParam: string | undefined)
       isHidden: mode === 'none',
       maxChains: mode === 'multi' ? MAX_MULTI_CHAINS : 1,
     }
-  }, [mode, chainIdParam])
+  }, [tab, mode, chainIdParam])
 }
 
 /**

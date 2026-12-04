@@ -6,6 +6,7 @@ import {
   resolveLenderSlug,
   sameVmSelection,
   slugToLender,
+  TAB_MIXES_VMS,
 } from './routes'
 
 /**
@@ -121,5 +122,12 @@ describe('lender slugs with case-significant keys (Solana)', () => {
 
   it('falls back to the plain inverse when no key matches', () => {
     expect(resolveLenderSlug('aave-v3', [])).toBe('AAVE_V3')
+  })
+})
+
+describe('tabs that mix VMs', () => {
+  it('only Unified reads per chain', () => {
+    expect(TAB_MIXES_VMS.unified).toBe(true)
+    expect(TAB_MIXES_VMS.earn).toBe(false)
   })
 })
