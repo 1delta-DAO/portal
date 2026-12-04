@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { buildPath, lenderToSlug, parseChainIds, sameVmSelection, slugToLender } from './routes'
+import {
+  buildPath,
+  lenderToSlug,
+  parseChainIds,
+  resolveLenderSlug,
+  sameVmSelection,
+  slugToLender,
+} from './routes'
 
 /**
  * The slug round-trip must be LOSSLESS. It silently was not: Sky/USDD market
@@ -98,5 +105,21 @@ describe('chain selection across VMs', () => {
     expect(sameVmSelection(['solana'], ['solana', '1'])).toEqual(['1'])
     expect(sameVmSelection(['1'], ['1', '8453'])).toEqual(['1', '8453'])
     expect(sameVmSelection(['1', '8453'], ['8453'])).toEqual(['8453'])
+  })
+})
+
+describe('lender slugs with case-significant keys (Solana)', () => {
+  const KEYS = [
+    'AAVE_V3',
+    'KAMINO_47TfyEG9SsdEnUm9cw5kY9BXngQGqu3LBoop9j5uTAv8',
+    'JUPITER_LEND_main_7',
+  ]
+
+  it('resolves a lower-cased slug to the listed key, case intact', () => {
+    for (const key of KEYS) expect(resolveLenderSlug(lenderToSlug(key), KEYS)).toBe(key)
+  })
+
+  it('falls back to the plain inverse when no key matches', () => {
+    expect(resolveLenderSlug('aave-v3', [])).toBe('AAVE_V3')
   })
 })

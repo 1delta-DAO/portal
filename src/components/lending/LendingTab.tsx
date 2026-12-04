@@ -13,6 +13,7 @@ import { useTokenListsMultiChain } from '../../hooks/useTokenLists'
 import {
   tabFromSlug,
   slugToLender,
+  resolveLenderSlug,
   buildPath,
   TAB_CHAIN_MODE,
   TAB_HAS_LENDER,
@@ -200,14 +201,23 @@ export function LenderTab() {
   //
   // We deliberately don't keep this in component state. The URL is the source
   // of truth, and `setSelectedLender` (defined above) writes to the URL —
-  // which re-renders us with a fresh `initialLender`. Keeping it derived
+  // which re-renders us with a fresh `urlLender`. Keeping it derived
   // avoids the previous "selection feedback loop" between local state and the
   // URL sync effect that the old useLenderSelector had to work around.
+  const summaryKeys = useMemo(
+    () => lenderSummaries?.map((l) => l.lenderInfo.key) ?? [],
+    [lenderSummaries]
+  )
+  // The URL's lender, matched against the keys the chain lists — case is not
+  // recoverable from the slug alone (`resolveLenderSlug`).
+  const urlLender = useMemo(
+    () => (lenderParam ? resolveLenderSlug(lenderParam, summaryKeys) : ''),
+    [lenderParam, summaryKeys]
+  )
   const activeLender = useMemo(() => {
-    const summaryKeys = lenderSummaries?.map((l) => l.lenderInfo.key) ?? []
-    if (initialLender && summaryKeys.includes(initialLender)) return initialLender
+    if (urlLender && summaryKeys.includes(urlLender)) return urlLender
     return summaryKeys[0] ?? ''
-  }, [initialLender, lenderSummaries])
+  }, [urlLender, summaryKeys])
 
   // When the URL has no lender (or has a stale one) and the summaries land,
   // push the auto-selected lender into the URL exactly once per chain so the
@@ -216,21 +226,13 @@ export function LenderTab() {
   useEffect(() => {
     if (!tabHasLender) return
     if (!activeLender) return
-    if (initialLender === activeLender) return
-    const summaryKeys = lenderSummaries?.map((l) => l.lenderInfo.key) ?? []
-    const urlIsStale = !initialLender || !summaryKeys.includes(initialLender)
+    if (urlLender === activeLender) return
+    const urlIsStale = !urlLender || !summaryKeys.includes(urlLender)
     if (!urlIsStale) return
     if (autoSelectedForChain.current === effectiveChainId) return
     autoSelectedForChain.current = effectiveChainId
     setSelectedLender(activeLender)
-  }, [
-    tabHasLender,
-    activeLender,
-    initialLender,
-    lenderSummaries,
-    effectiveChainId,
-    setSelectedLender,
-  ])
+  }, [tabHasLender, activeLender, urlLender, summaryKeys, effectiveChainId, setSelectedLender])
 
   useEffect(() => {
     autoSelectedForChain.current = null

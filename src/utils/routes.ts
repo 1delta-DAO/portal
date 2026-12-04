@@ -157,6 +157,21 @@ export function slugToLender(slug: string): string {
   return slug.toUpperCase().replace(/-/g, '_').replace(/\./g, '-')
 }
 
+/**
+ * The lender key a URL slug names, among `keys`. A slug is lower-cased, so
+ * {@link slugToLender} only recovers keys that are upper-case throughout —
+ * and Solana keys are not: they carry a base58 market (`KAMINO_47TfyEG9…`)
+ * or a lower-case segment (`JUPITER_LEND_main_7`), whose case is the value.
+ * So the slug is matched ignoring case against the keys actually listed.
+ * Falls back to the plain inverse when none matches (lenders not loaded yet,
+ * a stale link).
+ */
+export function resolveLenderSlug(slug: string, keys: readonly string[]): string {
+  const key = slugToLender(slug)
+  const upper = key.toUpperCase()
+  return keys.find((k) => k.toUpperCase() === upper) ?? key
+}
+
 export function buildPath(
   tab: SubTab,
   chainId?: string | string[],
