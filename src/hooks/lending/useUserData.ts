@@ -79,8 +79,9 @@ const USE_RPC_FETCH = USER_POSITIONS_RPC
 const FORCE_RPC_FETCH_CHAINS = new Set<string>(['1329', '1868', '1672', '4663'])
 
 // Chains that must keep using the API even when USE_RPC_FETCH is on — an
-// escape hatch for chains whose public RPCs can't serve the multicall.
-const FORCE_API_FETCH_CHAINS = new Set<string>()
+// escape hatch for chains whose public RPCs can't serve the multicall — and
+// Solana, which the prepare → eth_call → parse flow cannot read at all.
+const FORCE_API_FETCH_CHAINS = new Set<string>(['solana'])
 
 /** Whether to fetch user positions via RPC (vs the API) for a given chain. */
 function shouldUseRpcFetch(chainId: string): boolean {

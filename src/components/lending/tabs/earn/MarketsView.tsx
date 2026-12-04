@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { getChainName, isWNative, SupportedChainId } from '../../../../lib/lib-utils'
-import { zeroAddress } from 'viem'
 import { useFlattenedPoolsMultiChain } from '../../../../hooks/lending/useFlattenedPools'
 import type { PoolEntry, PoolsFilters } from '../../../../sdk/lending-helper/poolTypes'
 import type { UserDataResult } from '../../../../sdk/lending-helper/userPositionTypes'
@@ -23,6 +22,7 @@ import { nextSort } from '../../../../hooks/useTableSort'
 import { usePersistedFilters } from '../../../../hooks/usePersistedFilters'
 import { useRiskMode } from '../../../../contexts/RiskMode'
 import { Spinner } from '../../../common/Loader'
+import { nativeAddressFor } from '../../../../lib/native'
 
 const HIGH_LIQUIDITY_CHAINS: ReadonlySet<string> = new Set([
   SupportedChainId.PLASMA_MAINNET,
@@ -302,9 +302,9 @@ export const LendingPoolsTable: React.FC<LendingPoolsTableProps> = ({
         poolsOnBalanceChain.map((p) => p.underlyingInfo?.asset?.address).filter(Boolean) as string[]
       ),
     ]
-    if (hasWrappedNative) addrs.push(zeroAddress)
+    if (hasWrappedNative) addrs.push(nativeAddressFor(balanceChainId))
     return addrs
-  }, [poolsOnBalanceChain, hasWrappedNative])
+  }, [poolsOnBalanceChain, hasWrappedNative, balanceChainId])
 
   const {
     balances: walletBalances,
@@ -325,13 +325,13 @@ export const LendingPoolsTable: React.FC<LendingPoolsTableProps> = ({
   // Native token info for the selected pool
   const nativeToken = useMemo(() => {
     if (!selectedIsWrappedNative) return null
-    return chainTokens[zeroAddress] ?? null
-  }, [selectedIsWrappedNative, chainTokens])
+    return chainTokens[nativeAddressFor(balanceChainId)] ?? null
+  }, [selectedIsWrappedNative, chainTokens, balanceChainId])
 
   const nativeBalance = useMemo(() => {
     if (!nativeToken) return null
-    return walletBalances.get(zeroAddress) ?? null
-  }, [nativeToken, walletBalances])
+    return walletBalances.get(nativeAddressFor(balanceChainId)) ?? null
+  }, [nativeToken, walletBalances, balanceChainId])
 
   // Sub-accounts for the selected entry's lender (for deposit sub-account selector)
   const selectedSubAccounts = useMemo(() => {

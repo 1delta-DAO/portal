@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { isWNative } from '../../../lib/lib-utils'
-import { zeroAddress } from 'viem'
 import type { ActionPanelProps } from './types'
 import { useActionExecution } from './useActionExecution'
 import { ActionExecuteBlock } from './ActionExecuteBlock'
@@ -16,6 +15,7 @@ import { TransactionSuccess } from './TransactionSuccess'
 import { useTokenLists } from '../../../hooks/useTokenLists'
 import { resolveSmartLeg } from '../shared/SmartLegInput'
 import { SmartExitPanel, type SmartExitRequest } from '../shared/SmartExitPanel'
+import { nativeAddressFor } from '../../../lib/native'
 
 export const WithdrawAction: React.FC<ActionPanelProps> = ({
   pool,
@@ -65,7 +65,7 @@ export const WithdrawAction: React.FC<ActionPanelProps> = ({
     amount: smartExit ? '0' : amount,
     isAll: smartExit ? exitRequest.isAll : isAll,
     shares: smartExit && !exitRequest.isAll ? exitRequest.shares : undefined,
-    receiveAsset: canUseNative && useNative ? zeroAddress : undefined,
+    receiveAsset: canUseNative && useNative ? nativeAddressFor(chainId) : undefined,
     accountId: hasSubAccounts ? (selectedAccountId ?? undefined) : undefined,
     chainId,
     subAccount,

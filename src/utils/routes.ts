@@ -1,3 +1,5 @@
+import { isEvmChain, isSvmChain } from './address'
+
 /**
  * The app's tab keys. Defined here — with the slug maps that encode them into
  * URLs — so `utils` never imports from the component tree.
@@ -94,13 +96,26 @@ export function parseChainIds(segment: string | undefined): string[] {
       segment
         .split(',')
         .map((s) => s.trim())
-        // Chain ids are numeric; anything else (notably the old "all"
-        // sentinel, which every backend endpoint answers with zero rows) is
-        // dropped rather than forwarded into a query that silently returns
-        // nothing.
-        .filter((s) => s.length > 0 && /^\d+$/.test(s))
+        // EVM chain ids are numeric, plus `solana`; anything else (notably
+        // the old "all" sentinel, which every backend endpoint answers with
+        // zero rows) is dropped rather than forwarded into a query that
+        // silently returns nothing.
+        .filter((s) => isEvmChain(s) || isSvmChain(s))
     )
   )
+}
+
+/**
+ * A multi-chain selection never mixes VMs: the connected account is one per
+ * VM, and every data hook reads ONE account for the whole selection. When
+ * `next` would mix them, the chain just added wins and brings its VM along —
+ * picking Solana into an EVM set leaves Solana alone, picking an EVM chain
+ * into a Solana selection drops Solana.
+ */
+export function sameVmSelection(prev: string[], next: string[]): string[] {
+  const added = next.find((c) => !prev.includes(c)) ?? next[next.length - 1]
+  if (added === undefined) return next
+  return next.filter((c) => isSvmChain(c) === isSvmChain(added))
 }
 
 /** Serialize chain ids back into a route segment. */

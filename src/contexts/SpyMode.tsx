@@ -1,9 +1,12 @@
 import { createContext, useContext, useMemo, useState, useCallback, type ReactNode } from 'react'
 import { useAccount } from 'wagmi'
-import { isAddress, getAddress, type Address } from 'viem'
+import { isAddress, getAddress } from 'viem'
+import { isSolAddr, isSvmChain } from '../utils/address'
+import { useSolWallet } from '../wallet/solana'
 
 interface SpyModeState {
-  spyAddress: Address | null
+  /** A checksummed 0x address, or a base58 Solana one kept verbatim. */
+  spyAddress: string | null
   isSpyMode: boolean
   enableSpy: (address: string) => boolean
   disableSpy: () => void
@@ -17,12 +20,14 @@ const SpyModeContext = createContext<SpyModeState>({
 })
 
 export function SpyModeProvider({ children }: { children: ReactNode }) {
-  const [spyAddress, setSpyAddress] = useState<Address | null>(null)
+  const [spyAddress, setSpyAddress] = useState<string | null>(null)
 
   const enableSpy = useCallback((raw: string) => {
     const trimmed = raw.trim()
-    if (!isAddress(trimmed)) return false
-    setSpyAddress(getAddress(trimmed))
+    if (isAddress(trimmed)) setSpyAddress(getAddress(trimmed))
+    // base58 is case-significant: kept exactly as typed.
+    else if (isSolAddr(trimmed)) setSpyAddress(trimmed)
+    else return false
     return true
   }, [])
 
@@ -44,25 +49,36 @@ export function useSpyMode() {
   return useContext(SpyModeContext)
 }
 
-/**
- * Drop-in replacement for wagmi's `useAccount` that returns the spy address
- * when spy mode is active. Use this in read-only components (balances, positions, etc).
- * Do NOT use this in transaction-signing hooks — those need the real wallet.
- */
-export function useSpyAccount() {
-  const real = useAccount()
-  const { spyAddress, isSpyMode } = useSpyMode()
+export interface ViewAccount {
+  address: string | undefined
+  isConnected: boolean
+}
 
-  // Memoised so the returned object keeps a stable identity while spying —
-  // otherwise every render hands consumers a fresh object, and the hooks that
-  // put `account` in a dependency array or a query key would churn.
+/**
+ * The account the UI reads for `chainId` — the spy address when spy mode is
+ * active, else the connected wallet OF THAT CHAIN'S VM: wagmi's on an EVM
+ * chain, the Solana wallet's on `solana`. One account per VM, so a spy
+ * address of the other VM reads as "not connected" here rather than being
+ * sent to an endpoint that cannot parse it. `chainId` omitted means EVM.
+ *
+ * Use this in read-only components (balances, positions, etc). Do NOT use it
+ * in transaction-signing hooks — those need the real wallet.
+ */
+export function useSpyAccount(chainId?: string): ViewAccount {
+  const { address: evm } = useAccount()
+  const { account: solAccount } = useSolWallet()
+  const { spyAddress, isSpyMode } = useSpyMode()
+  const svm = isSvmChain(chainId)
+  const sol = solAccount?.address
+
+  // Memoised so the returned object keeps a stable identity — the hooks that
+  // put `account` in a dependency array or a query key would churn otherwise.
   return useMemo(() => {
-    if (!isSpyMode || !spyAddress) return real
-    return {
-      ...real,
-      address: spyAddress,
-      isConnected: true as const,
-      status: 'connected' as const,
+    if (isSpyMode && spyAddress) {
+      const address = isSolAddr(spyAddress) === svm ? spyAddress : undefined
+      return { address, isConnected: !!address }
     }
-  }, [real, isSpyMode, spyAddress])
+    const address = svm ? sol : evm
+    return { address, isConnected: !!address }
+  }, [isSpyMode, spyAddress, svm, sol, evm])
 }

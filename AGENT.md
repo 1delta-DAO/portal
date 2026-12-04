@@ -3,7 +3,7 @@
 ## Quick Reference
 
 - **Stack**: React 19 + TypeScript 5.9 + Vite 8 + Tailwind 4 + DaisyUI 5
-- **Chain layer**: wagmi 2 + viem 2 + RainbowKit 2
+- **Chain layer**: wagmi 2 + viem 2 + RainbowKit 2 (EVM); Wallet Standard, no SDK (Solana)
 - **Data**: TanStack React Query 5
 - **Routing**: react-router-dom 7 (single dynamic route)
 - **Backend**: all requests go through `src/sdk/http.ts`; base URL from
@@ -22,6 +22,8 @@ src/
 ├── main.tsx                 # Entry: WagmiProvider → QueryClient → RainbowKit → Router → Toast
 ├── wagmi.ts                 # Chain config, transports, polling intervals
 ├── rainbowkitTheme.ts       # DaisyUI-matched wallet modal theme
+│
+├── wallet/solana.ts         # Solana wallet (Wallet Standard): discover, connect, sign-and-send
 │
 ├── sdk/                     # The backend boundary
 │   ├── http.ts              # apiFetch / apiFetchEnvelope — every request goes here
@@ -252,7 +254,7 @@ pnpm format     # Prettier
 | `VITE_BRIDGE_UI_ENABLED`    | on                         | Cross-Chain (bridge) tab, shown by default with a "Beta" pill — set `false` to hide it                                                                                           |
 | `VITE_UNIFIED_EARN_ENABLED` | on                         | Unified Earn tab redesign (`tabs/unified/`), shown by default — set `false` to hide it                                                                                           |
 | `VITE_USER_POSITIONS_RPC`   | off                        | `true` fetches user positions for every chain via the client-side prepare → `eth_call` → parse flow instead of the API. Per-chain overrides in `useUserData.ts` apply either way |
-| `VITE_SOLANA_DESTINATION_ENABLED` | on in `vite dev`, off in builds | TEST: Solana as a DESTINATION chain in the Cross-Chain swap panel (receive-side chain selector + a base58 recipient input; the pay side stays EVM, so the flip button is disabled while Solana is the destination). `true` forces it on in a build, `false` forces it off in dev |
+| `VITE_RPC_SOLANA`           | —                          | Keyed Solana RPC asked first when following a sent Solana transaction to `confirmed`; public endpoints rotate in behind it                                                       |
 
 ## Chain Selection
 

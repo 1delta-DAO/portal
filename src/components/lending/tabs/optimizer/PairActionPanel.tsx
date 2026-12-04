@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { zeroAddress } from 'viem'
 import {
   riskLabelFromScore,
   type OptimizerAssetRef,
@@ -43,6 +42,7 @@ import { useCombinedAction, gt0, asCurrency, type CombinedAction } from './useCo
 import { BandSetterRow } from '../../terms/BandSetterRow'
 import { RateSetterRow } from '../../terms/RateSetterRow'
 import { displaySymbol } from '../../../../lib/lib-utils/wnative'
+import { nativeAddressFor } from '../../../../lib/native'
 
 type Op = 'deposit-borrow' | 'withdraw-repay' | 'loop'
 
@@ -901,13 +901,14 @@ export function PairActionPanel({ row, account, onClose, lenderName, lenderLogo 
   const { data: chainTokens } = useTokenLists(row.chainId)
   const collateralWNative = isWNative(asCurrency(row.collateral))
   const debtWNative = isWNative(asCurrency(row.debt))
-  const nativeToken = collateralWNative || debtWNative ? (chainTokens[zeroAddress] ?? null) : null
+  const nativeToken =
+    collateralWNative || debtWNative ? (chainTokens[nativeAddressFor(row.chainId)] ?? null) : null
 
   const balanceAssets = useMemo(() => {
     const a = [row.collateral.address, row.debt.address]
-    if (collateralWNative || debtWNative) a.push(zeroAddress)
+    if (collateralWNative || debtWNative) a.push(nativeAddressFor(row.chainId))
     return a
-  }, [row.collateral.address, row.debt.address, collateralWNative, debtWNative])
+  }, [row.collateral.address, row.debt.address, collateralWNative, debtWNative, row.chainId])
 
   const {
     balances: walletBalances,

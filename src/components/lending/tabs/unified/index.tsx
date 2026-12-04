@@ -135,7 +135,8 @@ export function UnifiedEarnTab({ chainIds, enabled = true }: UnifiedTabProps) {
     ? (filters.pageSize as number)
     : DEFAULT_PAGE_SIZE
 
-  const { address: account } = useSpyAccount()
+  // The selection is one VM (`sameVmSelection`), so its first chain picks the account.
+  const { address: account } = useSpyAccount(chainIds[0])
 
   // The SHARED risk tolerance — the toolbar selector every other tab obeys.
   // Read from the context rather than taken as a prop so there is one value,

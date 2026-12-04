@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { zeroAddress } from 'viem'
 import { getChainName, isWNative } from '../../../../../lib/lib-utils'
 import { useTokenBalances } from '../../../../../hooks/lending/useTokenBalances'
 import { useTokenLists } from '../../../../../hooks/useTokenLists'
@@ -24,6 +23,7 @@ import {
   passesSizeGate,
   type VaultSortKey,
 } from './helpers'
+import { nativeAddressFor } from '../../../../../lib/native'
 
 interface VaultsViewProps {
   chainId?: string
@@ -129,8 +129,8 @@ export const VaultsView: React.FC<VaultsViewProps> = ({ chainId, account }) => {
   )
   const selectedIsWrappedNative = useMemo(() => isWNative(underlyingToken), [underlyingToken])
   const nativeToken = useMemo(
-    () => (selectedIsWrappedNative ? (chainTokens[zeroAddress] ?? null) : null),
-    [selectedIsWrappedNative, chainTokens]
+    () => (selectedIsWrappedNative ? (chainTokens[nativeAddressFor(chainId)] ?? null) : null),
+    [selectedIsWrappedNative, chainTokens, chainId]
   )
 
   // ---- Wallet balances for the underlyings the user can interact with ----
@@ -143,9 +143,9 @@ export const VaultsView: React.FC<VaultsViewProps> = ({ chainId, account }) => {
   )
   const balanceAssets = useMemo(() => {
     const addrs = [...new Set(vaults.map((v) => v.underlying.toLowerCase()))]
-    if (hasAnyWrappedNative) addrs.push(zeroAddress)
+    if (hasAnyWrappedNative) addrs.push(nativeAddressFor(chainId))
     return addrs
-  }, [vaults, hasAnyWrappedNative])
+  }, [vaults, hasAnyWrappedNative, chainId])
 
   const {
     balances: walletBalances,
@@ -163,8 +163,9 @@ export const VaultsView: React.FC<VaultsViewProps> = ({ chainId, account }) => {
   }, [selected, walletBalances])
 
   const nativeBalance = useMemo(
-    () => (selectedIsWrappedNative ? (walletBalances.get(zeroAddress) ?? null) : null),
-    [selectedIsWrappedNative, walletBalances]
+    () =>
+      selectedIsWrappedNative ? (walletBalances.get(nativeAddressFor(chainId)) ?? null) : null,
+    [selectedIsWrappedNative, walletBalances, chainId]
   )
 
   // ---- Provider toggle helpers ----

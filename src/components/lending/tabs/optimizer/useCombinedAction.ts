@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { parseUnits, zeroAddress } from 'viem'
+import { parseUnits } from 'viem'
 import type {
   OptimizerAssetRef,
   OptimizerPairRow,
@@ -29,6 +29,7 @@ import type { RateSetterState } from '../../../lending/terms/RateSetterRow'
 import { aprPercentToWad } from '../../../../sdk/lending-helper/fetchLiquityRate'
 import { useVaultLegs } from '../../../../hooks/lending/useVaultLegs'
 import { resolveSmartLeg, type SmartLegState } from '../../shared/SmartLegInput'
+import { nativeAddressFor } from '../../../../lib/native'
 
 // ---------------------------------------------------------------------------
 // Small helpers shared with the presentational form.
@@ -207,7 +208,7 @@ export function useCombinedAction({
   // Wallet balances for the primary (paid) leg — native vs wrapped follows the
   // toggle so the max / balance row track the currency actually being spent.
   const primaryWrappedBal = walletBalances.get(primaryToken.address.toLowerCase()) ?? null
-  const nativeBal = walletBalances.get(zeroAddress) ?? null
+  const nativeBal = walletBalances.get(nativeAddressFor(chainId)) ?? null
   const primaryBal = primaryCanUseNative && payNative ? nativeBal : primaryWrappedBal
   const primaryMax = primaryBal?.balance ?? '0'
   // A ZERO balance still warns: the old `primaryMax > 0` gate meant the one
@@ -216,8 +217,9 @@ export function useCombinedAction({
   // the ceiling known. Display-only; it gates no button.
   const primaryOverMax = !!primaryBal && gt0(primary) && Number(primary) > Number(primaryMax) + 1e-9
 
-  const payAsset = primaryCanUseNative && payNative ? zeroAddress : undefined
-  const receiveAsset = secondaryCanUseNative && receiveNative ? zeroAddress : undefined
+  const payAsset = primaryCanUseNative && payNative ? nativeAddressFor(chainId) : undefined
+  const receiveAsset =
+    secondaryCanUseNative && receiveNative ? nativeAddressFor(chainId) : undefined
 
   const [building, setBuilding] = useState(false)
   const [result, setResult] = useState<CombinedActionResponse | null>(null)
@@ -414,10 +416,8 @@ export function useCombinedAction({
   // (permissions first, then the action txs) plus a human label per step.
   const steps: LendingTx[] = useMemo(() => {
     if (!result) return []
-    return [
-      ...result.permissions.map((p) => ({ to: p.to, data: p.data, value: p.value })),
-      ...result.transactions.map((t) => ({ to: t.to, data: t.data, value: t.value })),
-    ]
+    // As built, not re-picked: a Solana step carries `transaction`, not calldata.
+    return [...result.permissions, ...result.transactions]
   }, [result])
 
   const stepLabels = useMemo(() => {

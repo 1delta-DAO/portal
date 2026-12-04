@@ -4,6 +4,7 @@ import { ChainFilterSelect } from '../lending/shared/ChainFilter'
 import { TokenSelector } from './index'
 import type { RawCurrency } from '../../types/currency'
 import { getCurrency } from '../../lib/trade-helpers/utils'
+import { isSvmChain } from '../../utils/address'
 import { useChains, type ChainMeta } from '../../hooks/useChains'
 import { ModalHeader } from '../common/ModalHeader'
 
@@ -30,9 +31,8 @@ type TokenSelectorModalProps = {
   initialChainId?: string
   /**
    * Chains offered in the selector beyond what `/v1/data/chains` serves —
-   * today only Solana as a cross-chain DESTINATION (behind
-   * `SOLANA_DESTINATION_ENABLED`). The data endpoint lists lending chains,
-   * which Solana's bridge support does not depend on.
+   * today Solana on either side of the Cross-Chain panel. The swap modals
+   * drop it from the API's list and take it back only through here.
    */
   extraChains?: ChainMeta[]
 }
@@ -51,11 +51,17 @@ export function TokenSelectorModal({
   initialChainId,
   extraChains,
 }: TokenSelectorModalProps) {
-  const { chains: apiChains } = useChains()
+  // Solana enters a swap selector only as `extraChains` (a bridge
+  // destination): the EVM wallet pays, so it is never offered as a source.
+  const { chains: allChains } = useChains()
+  const apiChains = useMemo(() => allChains.filter((c) => !isSvmChain(c.chainId)), [allChains])
   const chains = useMemo(
     () =>
       extraChains?.length
-        ? [...apiChains, ...extraChains.filter((x) => !apiChains.some((c) => c.chainId === x.chainId))]
+        ? [
+            ...apiChains,
+            ...extraChains.filter((x) => !apiChains.some((c) => c.chainId === x.chainId)),
+          ]
         : apiChains,
     [apiChains, extraChains]
   )

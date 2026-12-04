@@ -53,7 +53,7 @@ export function TokenSelector({
   showSearch = true,
   listMode = false,
 }: TokenSelectorProps) {
-  const { address: userAddress } = useSpyAccount()
+  const { address: userAddress } = useSpyAccount(chainId)
   const { data: lists, isLoading: listsLoading } = useTokenLists(chainId)
   const { data: chains } = useChainsRegistry()
   const [open, setOpen] = useState(false)
@@ -215,9 +215,8 @@ export function TokenSelector({
 
   const { data: balances, isLoading: balancesLoading } = useBalanceQuery({
     currencies: balanceCurrencies,
-    // The connected wallet is EVM: it holds nothing on Solana (offered as a
-    // destination only), so there is no balance to ask for.
-    enabled: balanceCurrencies.length > 0 && Boolean(userAddress) && chainId !== 'solana',
+    // `userAddress` is the wallet of this chain's VM (`useSpyAccount(chainId)`).
+    enabled: balanceCurrencies.length > 0 && Boolean(userAddress),
   })
 
   const relevant = useMemo(() => {

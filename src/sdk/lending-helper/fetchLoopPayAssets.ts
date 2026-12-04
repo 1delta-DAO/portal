@@ -1,5 +1,6 @@
 import { apiFetch } from '../http'
 import type { RawCurrency } from '../../lib/lib-utils'
+import { normAddr } from '../../utils/address'
 
 /**
  * Which assets can fund the margin of a leveraged open?
@@ -59,7 +60,8 @@ export async function fetchLoopPayAssets(
       ...a,
       // The list keys currencies by address; keep the server's lower-case form
       // so a chip's `address` compares equal to what the API echoes back.
-      address: a.address.toLowerCase(),
+      // `normAddr`: a Solana mint is base58 and lower-casing it names another.
+      address: normAddr(a.address),
       // A row outside the curated token list has no decimals; every accepted
       // margin asset is one of the two market assets or native, so the caller
       // back-fills from the pools it already holds.

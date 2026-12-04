@@ -224,7 +224,7 @@ export async function fetchCollateralToggle(
     const tx = actions?.transactions?.[0]
     return {
       success: true,
-      data: tx ? { to: tx.to, data: tx.data, value: tx.value ?? '0' } : undefined,
+      data: tx ? { ...tx, value: tx.value ?? '0' } : undefined,
     }
   } catch (err) {
     return { success: false, error: errorMessage(err) }

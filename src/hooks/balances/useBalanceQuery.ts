@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useSpyAccount } from '../../contexts/SpyMode'
 import type { RawCurrency } from '../../types/currency'
 import { apiFetch } from '../../sdk/http'
+import { tokenKey } from '../../lib/native'
 
 export interface BalanceEntry {
   value: number
@@ -33,7 +34,8 @@ interface UseBalanceQueryParams {
  * Returns nested record: chainId -> lowercase address -> { value, raw }.
  */
 export function useBalanceQuery({ currencies, enabled = true }: UseBalanceQueryParams) {
-  const { address: account } = useSpyAccount()
+  // One call reads one VM's wallet: the currencies' chain picks which.
+  const { address: account } = useSpyAccount(currencies[0]?.chainId)
 
   const assetsKey = currencies
     .map((c) => `${c.chainId}:${c.address.toLowerCase()}`)
@@ -49,7 +51,7 @@ export function useBalanceQuery({ currencies, enabled = true }: UseBalanceQueryP
       for (const c of currencies) {
         const chain = c.chainId
         if (!byChain[chain]) byChain[chain] = []
-        byChain[chain].push(c.address.toLowerCase())
+        byChain[chain].push(tokenKey(chain, c.address))
       }
 
       const result: BalanceData = {}

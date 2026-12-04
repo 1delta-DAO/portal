@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { zeroAddress, type Address } from 'viem'
+import { type Address } from 'viem'
 import type { RawCurrency } from '../../../../types/currency'
 import { AmountInput } from '../../../common/AmountInput'
 import { TokenSelector } from '../../../token-selection'
@@ -21,6 +21,7 @@ import {
   type EarnVaultPosition,
   type EarnVocabulary,
 } from '../../../../sdk/earn-helper'
+import { nativeAddressFor } from '../../../../lib/native'
 
 /**
  * A need that bounds a FILL, as opposed to a routing address or a realised
@@ -42,11 +43,10 @@ const isBoundNeed = (need: string) => /^min/i.test(need)
  * "ETH" leaves `payAsset` unset and the panel silently falls back to the
  * market's own asset, quoting and reading the balance of the wrong token.
  */
-const NATIVE_ADDRESS = zeroAddress
 
 /** `'native'` → the sentinel; anything else is already an address. */
-const inputAddress = (asset: string): Address =>
-  (asset === 'native' ? NATIVE_ADDRESS : asset) as Address
+const inputAddress = (asset: string, chainId: string): Address =>
+  (asset === 'native' ? nativeAddressFor(chainId) : asset) as Address
 
 interface Props {
   row: EarnMarket
@@ -77,7 +77,7 @@ interface Props {
  * would build an input that 400s on submit.
  */
 export const EarnActionPanel: React.FC<Props> = ({ row, vocab, position }) => {
-  const { address: account } = useSpyAccount()
+  const { address: account } = useSpyAccount(row.chainId)
 
   const [action, setAction] = useState<string>(() => row.capabilities[0]?.action ?? '')
   const [amount, setAmount] = useState('')
@@ -127,7 +127,8 @@ export const EarnActionPanel: React.FC<Props> = ({ row, vocab, position }) => {
         wanted.set(key, { chainId: row.chainId, address, decimals } as RawCurrency)
     }
     add(spendToken, spendDecimals)
-    for (const c of row.capabilities) for (const i of c.inputs ?? []) add(inputAddress(i.asset), 18)
+    for (const c of row.capabilities)
+      for (const i of c.inputs ?? []) add(inputAddress(i.asset, row.chainId), 18)
     return [...wanted.values()]
   }, [row.chainId, row.capabilities, spendToken, spendDecimals])
 
@@ -221,11 +222,11 @@ export const EarnActionPanel: React.FC<Props> = ({ row, vocab, position }) => {
     if (!inputs?.length) return undefined
     const want = (payAsset ?? '').toLowerCase()
     return (
-      inputs.find((i) => inputAddress(i.asset).toLowerCase() === want) ??
+      inputs.find((i) => inputAddress(i.asset, row.chainId).toLowerCase() === want) ??
       inputs.find((i) => i.asset === 'native') ??
       inputs[0]
     )
-  }, [inputs, payAsset])
+  }, [inputs, payAsset, row.chainId])
 
   // Action-level needs plus the ones specific to the CHOSEN path.
   const requires = useMemo(() => {
@@ -263,7 +264,7 @@ export const EarnActionPanel: React.FC<Props> = ({ row, vocab, position }) => {
     !isExit &&
     isCustomSpend &&
     !(
-      payAsset === NATIVE_ADDRESS &&
+      payAsset === nativeAddressFor(row.chainId) &&
       isWNative(
         getCurrency(row.chainId, row.asset.address) ?? {
           chainId: row.chainId,
@@ -382,15 +383,15 @@ export const EarnActionPanel: React.FC<Props> = ({ row, vocab, position }) => {
                   type="button"
                   className={`btn btn-xs join-item ${active ? 'btn-active' : ''}`}
                   title={i.mode ? `route: ${i.mode}` : undefined}
-                  onClick={() => setPayAsset(inputAddress(i.asset))}
+                  onClick={() => setPayAsset(inputAddress(i.asset, row.chainId))}
                 >
                   {i.symbol ?? (i.asset === 'native' ? 'ETH' : 'token')}
                   {/* What the user holds of THIS option, so the choice can be
                       made without selecting each one in turn. Silent when the
                       balance is zero — a row of "0"s is noise. */}
-                  {(balanceFor(inputAddress(i.asset))?.value ?? 0) > 0 && (
+                  {(balanceFor(inputAddress(i.asset, row.chainId))?.value ?? 0) > 0 && (
                     <span className="ml-1 tabular-nums text-base-content/50">
-                      {formatTokenAmount(balanceFor(inputAddress(i.asset))!.value)}
+                      {formatTokenAmount(balanceFor(inputAddress(i.asset, row.chainId))!.value)}
                     </span>
                   )}
                 </button>
@@ -693,7 +694,7 @@ function selectedInputSymbol(
   const want = payAsset.toLowerCase()
   for (const c of row.capabilities)
     for (const i of c.inputs ?? [])
-      if (inputAddress(i.asset).toLowerCase() === want) return i.symbol
+      if (inputAddress(i.asset, row.chainId).toLowerCase() === want) return i.symbol
   if (want === row.asset.address.toLowerCase()) return row.asset.symbol
   // A freely-selected pay asset is not in `capabilities`, so fall back to the
   // token list. Returning undefined here would label the balance with the

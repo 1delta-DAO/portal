@@ -89,12 +89,12 @@ export function TradingDashboard({
   selectedLender,
   onLenderChange,
 }: Props) {
-  const { syncChain, currentChainId } = useSyncChain()
+  const { syncChain, isOnChain } = useSyncChain()
   const { isSpyMode } = useSpyMode()
   // In spy mode `account` is the spied address (not the connected wallet),
   // so the wallet/chain gates would always misfire. Hide them entirely and
   // show a read-only notice instead.
-  const isWrongChain = !isSpyMode && !!account && currentChainId !== Number(chainId)
+  const isWrongChain = !isSpyMode && !!account && !isOnChain(chainId)
   const isMobile = useIsMobile()
 
   // Dropdown options + balance markers. Selection is now controlled by the

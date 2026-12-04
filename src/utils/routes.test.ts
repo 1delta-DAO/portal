@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildPath, lenderToSlug, slugToLender } from './routes'
+import { buildPath, lenderToSlug, parseChainIds, sameVmSelection, slugToLender } from './routes'
 
 /**
  * The slug round-trip must be LOSSLESS. It silently was not: Sky/USDD market
@@ -85,5 +85,18 @@ describe('buildPath lender segment', () => {
 
   it('still appends the query string when the lender is dropped', () => {
     expect(buildPath('unified', '1', 'AAVE_V3', { q: 'x' })).toBe('/unified/1?q=x')
+  })
+})
+
+describe('chain selection across VMs', () => {
+  it('parses solana next to numeric ids and drops anything else', () => {
+    expect(parseChainIds('1,solana,all,8453')).toEqual(['1', 'solana', '8453'])
+  })
+
+  it('keeps one VM: the chain just added decides', () => {
+    expect(sameVmSelection(['1', '8453'], ['1', '8453', 'solana'])).toEqual(['solana'])
+    expect(sameVmSelection(['solana'], ['solana', '1'])).toEqual(['1'])
+    expect(sameVmSelection(['1'], ['1', '8453'])).toEqual(['1', '8453'])
+    expect(sameVmSelection(['1', '8453'], ['8453'])).toEqual(['8453'])
   })
 })

@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { isWNative } from '../../../lib/lib-utils'
-import { zeroAddress } from 'viem'
 import type { ActionPanelProps } from './types'
 import { useActionExecution } from './useActionExecution'
 import { ActionExecuteBlock } from './ActionExecuteBlock'
@@ -31,6 +30,7 @@ import {
   maturityDisplay,
   loanRatePct,
 } from '../shared/brokeredLoans'
+import { nativeAddressFor } from '../../../lib/native'
 
 export const RepayAction: React.FC<ActionPanelProps> = ({
   pool,
@@ -111,7 +111,7 @@ export const RepayAction: React.FC<ActionPanelProps> = ({
           ? exactlyFullClose
           : false
         : isAll,
-    payAsset: canUseNative && useNative ? zeroAddress : undefined,
+    payAsset: canUseNative && useNative ? nativeAddressFor(chainId) : undefined,
     accountId: hasSubAccounts ? (selectedAccountId ?? undefined) : undefined,
     loanId: isBrokered && !isExactlyLoan ? (selectedLoanId ?? undefined) : undefined,
     termId: isExactlyLoan ? (selectedLoan?.term?.termId ?? undefined) : undefined,

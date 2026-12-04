@@ -1,7 +1,7 @@
 import { useState, useCallback, useRef } from 'react'
 import { useWalletClient } from 'wagmi'
 import type { Address, Hex } from 'viem'
-import { apiFetchEnvelope, ApiError } from '../sdk/http'
+import { apiFetchEnvelope, ApiError, isSvmTx } from '../sdk/http'
 import {
   signPermitOffer,
   type PermitActions,
@@ -394,12 +394,15 @@ export function useXChainSwapQuote(params: {
 
     setState((s) => ({ ...s, executing: true, error: null }))
     const quote = state.quotes[state.selectedIndex]
-    const gasTx = quote.destinationGas?.mode === 'batch' ? quote.destinationGas.transaction : undefined
+    const gasTx =
+      quote.destinationGas?.mode === 'batch' ? quote.destinationGas.transaction : undefined
 
     // A route with a separate gas leg: try ONE batched signature (EIP-5792
     // `wallet_sendCalls`), and fall back to two transactions — the bridge
-    // first, then the gas leg — where the wallet does not batch.
-    if (gasTx && !gasTx.chainType && walletClient) {
+    // first, then the gas leg — where the wallet does not batch. EVM only: a
+    // Solana source bundles its gas leg into the route's own transaction.
+    const evmRoute = !isSvmTx(quote.tx)
+    if (gasTx && !gasTx.chainType && evmRoute && walletClient) {
       try {
         const { id } = await walletClient.sendCalls({
           account: walletClient.account!,

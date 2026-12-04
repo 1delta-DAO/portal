@@ -1,6 +1,6 @@
 import { useState, useCallback, useRef } from 'react'
 import { useWalletClient } from 'wagmi'
-import { apiFetchEnvelope, ApiError } from '../sdk/http'
+import { apiFetchEnvelope, ApiError, type ApiTransaction } from '../sdk/http'
 import {
   signPermitOffer,
   type PermitActions,
@@ -19,10 +19,8 @@ export interface SpotSwapQuote {
   tx: SpotSwapTx
 }
 
-export interface SpotSwapTx {
-  to: string
-  data: string
-  value: string
+/** One route's transaction — `{to, data, value}` on EVM, a serialized Solana transaction where `isSvmTx`. */
+export interface SpotSwapTx extends ApiTransaction {
   description?: string
   /** ERC-20 approve spender (present on x-chain permission entries) */
   spender?: string

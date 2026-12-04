@@ -1,15 +1,20 @@
+import { isSolAddr, isSvmChain } from './address'
 import { isAddress, type Address } from 'viem'
 
-export const isValidAddress = (address: string): address is Address => {
+/**
+ * Is `address` an address on `chainId`'s VM? A 0x address on an EVM chain
+ * (or when no chain is given), a base58 pubkey on Solana.
+ */
+export const isValidAddress = (address: string, chainId?: string): boolean => {
   if (!address || typeof address !== 'string') {
     return false
   }
 
-  return isAddress(address)
+  return isSvmChain(chainId) ? isSolAddr(address) : isAddress(address)
 }
 
 export const validateAndChecksumAddress = (address: string): Address | null => {
-  if (!isValidAddress(address)) {
+  if (!isAddress(address)) {
     return null
   }
 

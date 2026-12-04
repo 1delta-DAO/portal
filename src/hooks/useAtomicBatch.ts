@@ -5,6 +5,7 @@ import { useSyncChain } from './useSyncChain'
 import { useLendingQueryRefresh } from './useLendingQueryRefresh'
 import { useBatchMode } from '../contexts/BatchMode'
 import type { LendingTx } from './useSendLendingTransaction'
+import { isSvmChain } from '../utils/address'
 
 export interface BatchResult {
   ok: boolean
@@ -175,8 +176,13 @@ export function useAtomicBatch(params: { chainId: string; account?: string }) {
    * the UI. `'supported'` means it already batches with no extra prompt.
    */
   const needsUpgrade = atomicStatus === 'ready'
+  // EIP-5792 is EVM-only: a Solana action is one transaction per step, sent
+  // by the Solana wallet, so the sequential path always applies there.
   const supported =
-    batchEnabled && !!walletClient && (atomicStatus === 'supported' || atomicStatus === 'ready')
+    batchEnabled &&
+    !!walletClient &&
+    !isSvmChain(chainId) &&
+    (atomicStatus === 'supported' || atomicStatus === 'ready')
 
   /**
    * Send `calls` as one all-or-nothing bundle. Never falls back mid-flow: if

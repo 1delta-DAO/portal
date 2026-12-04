@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { zeroAddress } from 'viem'
 import { isWNative } from '../../../../../lib/lib-utils'
+import { isSvmChain } from '../../../../../utils/address'
 import { isValidAddress } from '../../../../../utils/addressValidation'
 import type { RawCurrency } from '../../../../../types/currency'
 import {
@@ -32,6 +32,7 @@ import {
   isSupplyRateMeaningful,
 } from './helpers'
 import { DelegationPicker } from './DelegationPicker'
+import { nativeAddressFor } from '../../../../../lib/native'
 
 type VaultAction = 'Deposit' | 'Withdraw'
 
@@ -90,9 +91,9 @@ export const VaultActionPanel: React.FC<VaultActionPanelProps> = ({
   const [receiverDraft, setReceiverDraft] = useState('')
   const [editingReceiver, setEditingReceiver] = useState(false)
 
-  const { syncChain, currentChainId } = useSyncChain()
+  const { syncChain, isOnChain } = useSyncChain()
   const { isSpyMode } = useSpyMode()
-  const isWrongChain = !isSpyMode && !!account && currentChainId !== Number(chainId)
+  const isWrongChain = !isSpyMode && !!account && !isOnChain(chainId)
 
   const isWrappedNative = !!selected && isWNative(underlyingToken)
   const canUseNative = isWrappedNative && !!nativeToken
@@ -116,7 +117,8 @@ export const VaultActionPanel: React.FC<VaultActionPanelProps> = ({
     if (wrappedBal === 0 && nativeBal > 0) setUseNative(true)
   }, [canUseNative, useNative, walletBalance, nativeBalance, tab])
 
-  const payAsset = canUseNative && useNative && tab === 'Deposit' ? zeroAddress : undefined
+  const payAsset =
+    canUseNative && useNative && tab === 'Deposit' ? nativeAddressFor(chainId) : undefined
   const nativeProvider =
     supportsProviderNativeDeposit && useNative && tab === 'Deposit' ? selected?.provider : undefined
 
@@ -334,13 +336,13 @@ export const VaultActionPanel: React.FC<VaultActionPanelProps> = ({
                 spellCheck={false}
                 autoFocus
                 className={`input input-bordered input-xs w-full font-mono ${
-                  receiverDraft && !isValidAddress(receiverDraft) ? 'input-error' : ''
+                  receiverDraft && !isValidAddress(receiverDraft, chainId) ? 'input-error' : ''
                 }`}
-                placeholder="0x… (defaults to operator)"
+                placeholder={`${isSvmChain(chainId) ? 'Solana address' : '0x…'} (defaults to operator)`}
                 value={receiverDraft}
                 onChange={(e) => setReceiverDraft(e.target.value.trim())}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' && isValidAddress(receiverDraft)) {
+                  if (e.key === 'Enter' && isValidAddress(receiverDraft, chainId)) {
                     setReceiverOverride(receiverDraft)
                     setEditingReceiver(false)
                   } else if (e.key === 'Escape') {
@@ -352,13 +354,13 @@ export const VaultActionPanel: React.FC<VaultActionPanelProps> = ({
               <div className="flex items-center justify-between gap-1">
                 <span
                   className={`text-[10px] ${
-                    receiverDraft && !isValidAddress(receiverDraft)
+                    receiverDraft && !isValidAddress(receiverDraft, chainId)
                       ? 'text-error'
                       : 'text-base-content/40'
                   }`}
                 >
                   {receiverDraft
-                    ? isValidAddress(receiverDraft)
+                    ? isValidAddress(receiverDraft, chainId)
                       ? 'Valid checksum'
                       : 'Not a valid address'
                     : 'Paste an EVM address'}
@@ -366,7 +368,7 @@ export const VaultActionPanel: React.FC<VaultActionPanelProps> = ({
                 <button
                   type="button"
                   className="btn btn-xs btn-primary"
-                  disabled={!isValidAddress(receiverDraft)}
+                  disabled={!isValidAddress(receiverDraft, chainId)}
                   onClick={() => {
                     setReceiverOverride(receiverDraft)
                     setEditingReceiver(false)

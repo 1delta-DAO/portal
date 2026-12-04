@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { isWNative } from '../../../../lib/lib-utils'
-import { zeroAddress } from 'viem'
 import { type LendingDeepLinkAction } from '../../../../utils/routes'
 import {
   findConfigContaining,
@@ -41,6 +40,7 @@ import { ActionPanel, MobileActionModal } from './ActionPanel'
 import { usePersistedFilters } from '../../../../hooks/usePersistedFilters'
 import { nextSort } from '../../../../hooks/useTableSort'
 import { Spinner } from '../../../common/Loader'
+import { nativeAddressFor } from '../../../../lib/native'
 
 interface Props {
   /**
@@ -76,8 +76,8 @@ export function LendingDashboard({
   selectedLender,
   onLenderChange,
 }: Props) {
-  const { syncChain, currentChainId } = useSyncChain()
-  const isWrongChain = !!account && currentChainId !== Number(chainId)
+  const { syncChain, isOnChain } = useSyncChain()
+  const isWrongChain = !!account && !isOnChain(chainId)
   const isMobile = useIsMobile()
 
   // Dropdown options + balance markers. Selection is now controlled by the
@@ -274,9 +274,9 @@ export function LendingDashboard({
   // Unique asset addresses for the current lender's pools
   const poolAssetAddresses = useMemo(() => {
     const addrs = [...new Set(allPools.map((p) => p.underlying))]
-    if (hasWrappedNative) addrs.push(zeroAddress)
+    if (hasWrappedNative) addrs.push(nativeAddressFor(chainId))
     return addrs
-  }, [allPools, hasWrappedNative])
+  }, [allPools, hasWrappedNative, chainId])
 
   // Wallet token balances for these assets
   const {
@@ -399,13 +399,13 @@ export function LendingDashboard({
   // Native token info when the selected pool's underlying is wrapped native
   const nativeToken = useMemo(() => {
     if (!selectedPool || !isWNative(selectedPool.asset)) return null
-    return chainTokens[zeroAddress] ?? null
-  }, [selectedPool, chainTokens])
+    return chainTokens[nativeAddressFor(chainId)] ?? null
+  }, [selectedPool, chainTokens, chainId])
 
   const nativeBalance = useMemo(() => {
     if (!nativeToken) return null
-    return walletBalances.get(zeroAddress) ?? null
-  }, [nativeToken, walletBalances])
+    return walletBalances.get(nativeAddressFor(chainId)) ?? null
+  }, [nativeToken, walletBalances, chainId])
 
   // Lender info for the selected lender
   const activeLenderInfo =

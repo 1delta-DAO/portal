@@ -1,5 +1,6 @@
 import { apiFetchLoose, apiUrl, type ApiParams } from '../http'
 import { riskBand } from './risk'
+import { normAddr } from '../../utils/address'
 
 /**
  * Client for the optimizer endpoint:
@@ -438,7 +439,7 @@ function asAssetRef(info: RawAssetInfo | undefined, fallbackChainId: string): Op
   const a = info?.asset
   return {
     chainId: a?.chainId ?? fallbackChainId,
-    address: (a?.address ?? '').toLowerCase(),
+    address: normAddr(a?.address ?? ''),
     symbol: a?.symbol,
     name: a?.name,
     decimals: a?.decimals,

@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { isWNative } from '../../../lib/lib-utils'
-import { zeroAddress } from 'viem'
 import type { ActionPanelProps } from './types'
 import { useActionExecution } from './useActionExecution'
 import { ActionExecuteBlock } from './ActionExecuteBlock'
@@ -32,6 +31,7 @@ import { DepositBorrowOpenPanel, openPanelCollaterals } from './DepositBorrowOpe
 import { isFullSheet } from '../terms/types'
 import { ComparableRatesPill } from '../shared/ComparableRatesPill'
 import { TransactionSuccess } from './TransactionSuccess'
+import { nativeAddressFor } from '../../../lib/native'
 
 export const BorrowAction: React.FC<ActionPanelProps> = ({
   pool,
@@ -159,7 +159,7 @@ export const BorrowAction: React.FC<ActionPanelProps> = ({
     asset1: legState.asset1,
     amount1: legState.amount1,
     isAll: false,
-    receiveAsset: canUseNative && useNative ? zeroAddress : undefined,
+    receiveAsset: canUseNative && useNative ? nativeAddressFor(chainId) : undefined,
     accountId: hasSubAccounts ? (selectedAccountId ?? undefined) : undefined,
     termId: isBrokered ? (selectedTermId ?? undefined) : undefined,
     // Percent in the UI, WAD on the wire — converted once, here.

@@ -7,6 +7,7 @@ import {
   type ChainMode,
   type SubTab,
 } from '../utils/routes'
+import { isSvmChain } from '../utils/address'
 
 /**
  * Chain selection is a *data filter*, not a wallet concern.
@@ -81,6 +82,9 @@ export function useChainSelection(tab: SubTab, chainIdParam: string | undefined)
     else resolved = storedSingle.length ? storedSingle : storedMulti
 
     if (resolved.length === 0) resolved = [FALLBACK_CHAIN]
+    // A hand-written or stale URL can mix VMs; the selection never does
+    // (`sameVmSelection`) — the first chain's VM wins.
+    resolved = resolved.filter((c) => isSvmChain(c) === isSvmChain(resolved[0]))
 
     // A single-chain tab reached with a multi-chain URL (tab switch, shared
     // link) collapses to the first entry rather than erroring.

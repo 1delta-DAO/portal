@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { fetchUserVaults, type UserVaultItem } from '../../sdk/vaults-helper'
+import { normAddr } from '../../utils/address'
 
 export interface UseUserVaultsParams {
   chainId?: string
@@ -29,9 +30,10 @@ export interface UseUserVaultsResult {
 export function useUserVaults(params: UseUserVaultsParams): UseUserVaultsResult {
   const { chainId, account, vaults, includeZero = false, enabled = true } = params
 
-  // Stable, lowercased key so reorder doesn't trigger a refetch.
+  // Stable, lowercased key so reorder doesn't trigger a refetch. Hex only:
+  // the list is sent as is, and a base58 vault is case-significant.
   const vaultsKey = useMemo(
-    () => [...new Set(vaults.map((v) => v.toLowerCase()))].sort().join(','),
+    () => [...new Set(vaults.map((v) => normAddr(v)))].sort().join(','),
     [vaults]
   )
 

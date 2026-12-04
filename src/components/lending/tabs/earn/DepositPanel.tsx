@@ -65,9 +65,9 @@ export const DepositPanel: React.FC<DepositPanelProps> = ({
   vaultLegs,
 }) => {
   const [actionTab, setActionTab] = useState<EarnAction>('Deposit')
-  const { syncChain, currentChainId } = useSyncChain()
+  const { syncChain, isOnChain } = useSyncChain()
   const { isSpyMode } = useSpyMode()
-  const isWrongChain = !isSpyMode && !!account && !!chainId && currentChainId !== Number(chainId)
+  const isWrongChain = !isSpyMode && !!account && !!chainId && !isOnChain(chainId)
 
   return (
     <div className="w-72 shrink-0 rounded-box border border-base-300 p-3 space-y-3 sticky top-4">

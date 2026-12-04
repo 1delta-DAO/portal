@@ -1,6 +1,6 @@
 import { useState, useCallback, useMemo, useEffect, useRef } from 'react'
 import { useSpyAccount } from '../../contexts/SpyMode'
-import { formatUnits, parseUnits, zeroAddress, type Address } from 'viem'
+import { formatUnits, parseUnits, type Address } from 'viem'
 import type { RawCurrency } from '../../types/currency'
 import { useXChainSwapQuote, type XChainSwapQuote } from '../../hooks/useXChainSwapQuote'
 import {
@@ -21,7 +21,8 @@ import { WalletConnect } from '../connect'
 import { getCurrency } from '../../lib/trade-helpers/utils'
 import { useDebounce } from '../../hooks/useDebounce'
 import { Logo } from '../common/Logo'
-import { SOLANA_CHAIN_ID, SOLANA_DESTINATION_ENABLED } from '../../config/flags'
+import { SOLANA_CHAIN_ID } from '../../config/flags'
+import { isAddrOn, isSvmChain } from '../../utils/address'
 import { chainLogoUrl } from '../../config/assets'
 import { nativeAddressFor } from '../../lib/native'
 import type { ChainMeta } from '../../hooks/useChains'
@@ -33,17 +34,14 @@ import {
 } from './PermitControls'
 
 /**
- * Solana in the RECEIVE-side chain selector, behind
- * `SOLANA_DESTINATION_ENABLED`. Destination only: the connected wallet is
- * EVM, so it can pay on an EVM chain and name a Solana recipient, but it
- * cannot sign a Solana deposit.
+ * Solana in both token modals' chain selectors (`TokenSelectorModal` leaves
+ * it out of the API's list). Paying from it, the Solana wallet signs the
+ * deposit; receiving on it from an EVM chain, the transfer names a Solana
+ * recipient.
  */
-const DESTINATION_EXTRA_CHAINS: ChainMeta[] = SOLANA_DESTINATION_ENABLED
-  ? [{ chainId: SOLANA_CHAIN_ID, name: 'Solana', logoURI: chainLogoUrl(SOLANA_CHAIN_ID) }]
-  : []
-
-/** A Solana public key: 32–44 base58 characters (no 0, O, I, l). */
-const isSolanaAddress = (v: string) => /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(v)
+const SOLANA_EXTRA_CHAINS: ChainMeta[] = [
+  { chainId: SOLANA_CHAIN_ID, name: 'Solana', logoURI: chainLogoUrl(SOLANA_CHAIN_ID) },
+]
 
 interface XChainSwapPanelProps {
   chainId: string
@@ -155,8 +153,8 @@ function XChainQuoteCard({
       </div>
       {gas && (
         <div className="mt-1 text-[10px] text-base-content/60">
-          + {fmtTradeAmount(Number(formatUnits(BigInt(gas.amount), gas.decimals)))} {gasSymbol}{' '}
-          gas on arrival ·{' '}
+          + {fmtTradeAmount(Number(formatUnits(BigInt(gas.amount), gas.decimals)))} {gasSymbol} gas
+          on arrival ·{' '}
           {gas.mode === 'native-drop'
             ? gas.paidFrom === 'output'
               ? 'dropped by the bridge, out of the amount'
@@ -170,8 +168,7 @@ function XChainQuoteCard({
 }
 
 export function XChainSwapPanel({ chainId }: XChainSwapPanelProps) {
-  const { address: account } = useSpyAccount()
-  const { syncChain, currentChainId } = useSyncChain()
+  const { syncChain, isOnChain } = useSyncChain()
   const { chains } = useChains()
 
   // Each side carries its own chain via the selected currency
@@ -185,15 +182,26 @@ export function XChainSwapPanel({ chainId }: XChainSwapPanelProps) {
   const fromChainId = tokenIn?.chainId ?? chainId
   const toChainId = tokenOut?.chainId ?? chainId
 
-  // A Solana destination needs a base58 recipient: the EVM account cannot
-  // receive there, and the API refuses to default `receiver` across VMs.
+  // One wallet per VM: the source chain's pays and signs, the destination
+  // chain's receives. The balance strip scans EVM chains, so it reads the
+  // EVM wallet whatever the source is.
+  const { address: account } = useSpyAccount(fromChainId)
+  const { address: destinationWallet } = useSpyAccount(toChainId)
+  const { address: evmAccount } = useSpyAccount()
+
+  // Across VMs the API cannot default `receiver` to the sender, so the
+  // transfer names one: the connected wallet of the destination's VM, or an
+  // address typed here (which wins).
   const isSolanaDestination = toChainId === SOLANA_CHAIN_ID
+  const fromSvm = isSvmChain(fromChainId)
+  const crossVm = fromSvm !== isSvmChain(toChainId)
   const destinationNativeSymbol =
     getCurrency(toChainId, nativeAddressFor(toChainId))?.symbol ??
     (isSolanaDestination ? 'SOL' : 'native')
-  const [solanaRecipient, setSolanaRecipient] = useState('')
-  const solanaRecipientValid = isSolanaAddress(solanaRecipient.trim())
-  const isWrongChain = !!account && currentChainId !== Number(fromChainId)
+  const [recipientDraft, setRecipientDraft] = useState('')
+  const recipient = recipientDraft.trim() || destinationWallet || ''
+  const recipientValid = isAddrOn(toChainId, recipient)
+  const isWrongChain = !!account && !isOnChain(fromChainId)
 
   const chainName = useCallback(
     (id: string) => chains.find((c) => c.chainId === id)?.name ?? `Chain ${id}`,
@@ -218,7 +226,7 @@ export function XChainSwapPanel({ chainId }: XChainSwapPanelProps) {
     data: xBalances,
     isFetching: isXBalancesFetching,
     refetch: refetchXBalances,
-  } = useXChainBalances({ chains: BALANCE_CHAINS, enabled: !!account })
+  } = useXChainBalances({ chains: BALANCE_CHAINS, enabled: !!evmAccount })
 
   // Prices via the same endpoint as the spot page (fans out per chain)
   const priceCurrencies = useMemo(() => {
@@ -247,7 +255,9 @@ export function XChainSwapPanel({ chainId }: XChainSwapPanelProps) {
   const [slippage, setSlippage] = useState('0.5')
 
   // The permit switch (two-call gasless-approval flow, see sdk/permits.ts)
-  const [permitEnabled, setPermitEnabled] = useState(false)
+  // EVM only (EIP-712 over an ERC-20 allowance): off while paying from Solana.
+  const [permitChoice, setPermitEnabled] = useState(false)
+  const permitEnabled = permitChoice && !fromSvm
 
   // Destination gas: native delivered on arrival with the transfer, so a
   // token that is not the destination's gas token can be moved. `auto` is
@@ -311,7 +321,7 @@ export function XChainSwapPanel({ chainId }: XChainSwapPanelProps) {
   // Default the pay side to native on the app's selected chain
   useEffect(() => {
     if (!tokenIn) {
-      const native = getCurrency(chainId, zeroAddress)
+      const native = getCurrency(chainId, nativeAddressFor(chainId))
       if (native) setTokenIn(native)
     }
   }, [chainId, tokenIn])
@@ -336,11 +346,7 @@ export function XChainSwapPanel({ chainId }: XChainSwapPanelProps) {
     [reset]
   )
 
-  // The pay side must stay EVM (see DESTINATION_EXTRA_CHAINS).
-  const canSwapDirection = tokenOut?.chainId !== SOLANA_CHAIN_ID
-
   const handleSwapDirection = useCallback(() => {
-    if (tokenOut?.chainId === SOLANA_CHAIN_ID) return
     setTokenIn(tokenOut)
     setTokenOut(tokenIn)
     setInputAmount('')
@@ -355,8 +361,7 @@ export function XChainSwapPanel({ chainId }: XChainSwapPanelProps) {
     [reset]
   )
 
-  const canFetchQuote =
-    !!tokenIn && !!tokenOut && !!inputAmount && (!isSolanaDestination || solanaRecipientValid)
+  const canFetchQuote = !!tokenIn && !!tokenOut && !!inputAmount && (!crossVm || recipientValid)
 
   const destinationGasParam = !gasEnabled
     ? undefined
@@ -384,9 +389,7 @@ export function XChainSwapPanel({ chainId }: XChainSwapPanelProps) {
       amount: amountWei,
       slippage: (parseFloat(slippage) || 0.5) * 100,
       account,
-      ...(isSolanaDestination && solanaRecipientValid
-        ? { receiver: solanaRecipient.trim() }
-        : {}),
+      ...(crossVm && recipientValid ? { receiver: recipient } : {}),
       ...(destinationGasParam ? { destinationGas: destinationGasParam } : {}),
     })
   }, [
@@ -397,14 +400,14 @@ export function XChainSwapPanel({ chainId }: XChainSwapPanelProps) {
     slippage,
     account,
     fetchQuote,
-    isSolanaDestination,
-    solanaRecipient,
-    solanaRecipientValid,
+    crossVm,
+    recipient,
+    recipientValid,
   ])
 
   // Auto-quote with debounce
   const debouncedInputAmount = useDebounce(inputAmount, 500)
-  const debouncedRecipient = useDebounce(solanaRecipient, 500)
+  const debouncedRecipient = useDebounce(recipient, 500)
   const debouncedGas = useDebounce(destinationGasParam, 500)
   const handleFetchQuoteRef = useRef(handleFetchQuote)
   handleFetchQuoteRef.current = handleFetchQuote
@@ -668,12 +671,7 @@ export function XChainSwapPanel({ chainId }: XChainSwapPanelProps) {
                   type="button"
                   className="btn btn-circle btn-sm bg-base-100 border-base-300 shadow-sm hover:bg-base-200"
                   onClick={handleSwapDirection}
-                  disabled={!canSwapDirection}
-                  title={
-                    canSwapDirection
-                      ? 'Switch sides'
-                      : 'Solana is a destination only — your wallet cannot pay from it'
-                  }
+                  title="Switch sides"
                 >
                   <svg
                     xmlns="http://www.w3.org/2000/svg"
@@ -745,26 +743,33 @@ export function XChainSwapPanel({ chainId }: XChainSwapPanelProps) {
                   })()}
                   {tokenOut && <div className="text-xs text-base-content/40">{tokenOut.name}</div>}
                 </div>
-                {isSolanaDestination && (
+                {crossVm && (
                   <div className="mt-2 space-y-1">
                     <input
                       type="text"
                       className={`input input-bordered input-sm w-full font-mono text-xs ${
-                        solanaRecipient && !solanaRecipientValid ? 'input-error' : ''
+                        recipientDraft.trim() && !recipientValid ? 'input-error' : ''
                       }`}
-                      placeholder="Solana recipient address"
+                      placeholder={
+                        destinationWallet ??
+                        `${isSolanaDestination ? 'Solana' : 'EVM'} recipient address`
+                      }
                       spellCheck={false}
                       autoComplete="off"
-                      value={solanaRecipient}
+                      value={recipientDraft}
                       onChange={(e) => {
-                        setSolanaRecipient(e.target.value)
+                        setRecipientDraft(e.target.value)
                         reset()
                       }}
                     />
                     <div className="text-[10px] text-base-content/40 px-1">
-                      {solanaRecipient && !solanaRecipientValid
-                        ? 'Not a Solana address (base58, 32–44 characters).'
-                        : 'Funds are delivered to this Solana address. Test feature.'}
+                      {recipientDraft.trim() && !recipientValid
+                        ? isSolanaDestination
+                          ? 'Not a Solana address (base58, 32–44 characters).'
+                          : 'Not an EVM address (0x + 40 hex characters).'
+                        : destinationWallet && !recipientDraft.trim()
+                          ? `Delivered to your connected ${isSolanaDestination ? 'Solana' : 'EVM'} wallet — type an address to send elsewhere.`
+                          : `Funds are delivered to this ${isSolanaDestination ? 'Solana' : 'EVM'} address.`}
                     </div>
                   </div>
                 )}
@@ -811,7 +816,7 @@ export function XChainSwapPanel({ chainId }: XChainSwapPanelProps) {
               <div className="pt-1">
                 <PermitToggle
                   enabled={permitEnabled}
-                  disabled={!account}
+                  disabled={!account || fromSvm}
                   onChange={(v) => {
                     setPermitEnabled(v)
                     reset()
@@ -1027,7 +1032,7 @@ export function XChainSwapPanel({ chainId }: XChainSwapPanelProps) {
         </div>
 
         {/* Multi-chain balances (prepare/parse, main tokens only) — side column on lg */}
-        {account && (
+        {evmAccount && (
           <div className="w-full max-w-md mx-auto lg:mx-0 lg:w-80 lg:shrink-0 rounded-box border border-base-300 bg-base-100 p-4 h-fit">
             <div className="w-full flex items-center justify-between">
               <button
@@ -1152,6 +1157,7 @@ export function XChainSwapPanel({ chainId }: XChainSwapPanelProps) {
         excludeChainId={tokenOut?.chainId}
         showChainSelector={true}
         initialChainId={fromChainId}
+        extraChains={SOLANA_EXTRA_CHAINS}
       />
       <TokenSelectorModal
         open={tokenOutModalOpen}
@@ -1164,7 +1170,7 @@ export function XChainSwapPanel({ chainId }: XChainSwapPanelProps) {
         excludeChainId={tokenIn?.chainId}
         showChainSelector={true}
         initialChainId={toChainId}
-        extraChains={DESTINATION_EXTRA_CHAINS}
+        extraChains={SOLANA_EXTRA_CHAINS}
       />
     </div>
   )

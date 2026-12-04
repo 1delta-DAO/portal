@@ -118,7 +118,30 @@ export interface ApiTransaction {
   data: string
   /** Decimal string of wei. */
   value: string
+  /**
+   * `'svm'` on a Solana step. Such a step has no `to` / `data` / `value`: it
+   * is ONE base64-serialized unsigned transaction in `transaction`, every
+   * account resolved up front, which the Solana wallet signs AND sends. Absent
+   * means EVM. Branch on it with `isSvmTx`, never by probing `to`.
+   */
+  chainType?: 'evm' | 'svm'
+  /** Solana only: the serialized transaction, base64. */
+  transaction?: string
+  /**
+   * Solana only. **The blob PERISHES**: its blockhash dies after ~150 blocks
+   * (~60–90 s). A dead one is rebuilt by calling the action endpoint again,
+   * never re-sent.
+   */
+  lastValidBlockHeight?: number
+  /** Solana only: ISO time after which the blob is dead. */
+  expiresAt?: string
 }
+
+/** A Solana step: sign-and-send `transaction`, there is no calldata. */
+export const isSvmTx = (
+  t: ApiTransaction | undefined | null
+): t is ApiTransaction & { chainType: 'svm'; transaction: string } =>
+  !!t && t.chainType === 'svm' && typeof t.transaction === 'string'
 
 /** A permission (approval / setup) step — labelled by the backend. */
 export interface ApiPermission extends ApiTransaction {

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { isWNative } from '../../../lib/lib-utils'
-import { zeroAddress } from 'viem'
+import { isSvmChain } from '../../../utils/address'
 import { isValidAddress } from '../../../utils/addressValidation'
 import { useUserData } from '../../../hooks/lending/useUserData'
 import type { ActionPanelProps } from './types'
@@ -24,6 +24,7 @@ import { useTermSheet } from '../../../hooks/lending/useTermSheet'
 import { useTokenLists } from '../../../hooks/useTokenLists'
 import { useTokenBalances } from '../../../hooks/lending/useTokenBalances'
 import { resolveSmartLeg, SmartLegInput, type SmartLegState } from '../shared/SmartLegInput'
+import { nativeAddressFor } from '../../../lib/native'
 
 export const DepositAction: React.FC<ActionPanelProps> = ({
   pool,
@@ -268,7 +269,7 @@ export const DepositAction: React.FC<ActionPanelProps> = ({
     receiver: effectiveReceiver,
     amount,
     isAll: false,
-    payAsset: canUseNative && useNative ? zeroAddress : undefined,
+    payAsset: canUseNative && useNative ? nativeAddressFor(chainId) : undefined,
     accountId: hasSubAccounts ? (selectedAccountId ?? undefined) : undefined,
     chainId,
     subAccount,
@@ -422,13 +423,13 @@ export const DepositAction: React.FC<ActionPanelProps> = ({
                 spellCheck={false}
                 autoFocus
                 className={`input input-bordered input-xs w-full font-mono ${
-                  receiverDraft && !isValidAddress(receiverDraft) ? 'input-error' : ''
+                  receiverDraft && !isValidAddress(receiverDraft, chainId) ? 'input-error' : ''
                 }`}
-                placeholder="0x… (defaults to operator)"
+                placeholder={`${isSvmChain(chainId) ? 'Solana address' : '0x…'} (defaults to operator)`}
                 value={receiverDraft}
                 onChange={(e) => setReceiverDraft(e.target.value.trim())}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' && isValidAddress(receiverDraft)) {
+                  if (e.key === 'Enter' && isValidAddress(receiverDraft, chainId)) {
                     setReceiverOverride(receiverDraft)
                     setEditingReceiver(false)
                   } else if (e.key === 'Escape') {
@@ -440,13 +441,13 @@ export const DepositAction: React.FC<ActionPanelProps> = ({
               <div className="flex items-center justify-between gap-1">
                 <span
                   className={`text-[10px] ${
-                    receiverDraft && !isValidAddress(receiverDraft)
+                    receiverDraft && !isValidAddress(receiverDraft, chainId)
                       ? 'text-error'
                       : 'text-base-content/40'
                   }`}
                 >
                   {receiverDraft
-                    ? isValidAddress(receiverDraft)
+                    ? isValidAddress(receiverDraft, chainId)
                       ? 'Valid checksum'
                       : 'Not a valid address'
                     : 'Paste an EVM address'}
@@ -454,7 +455,7 @@ export const DepositAction: React.FC<ActionPanelProps> = ({
                 <button
                   type="button"
                   className="btn btn-xs btn-primary"
-                  disabled={!isValidAddress(receiverDraft)}
+                  disabled={!isValidAddress(receiverDraft, chainId)}
                   onClick={() => {
                     setReceiverOverride(receiverDraft)
                     setEditingReceiver(false)

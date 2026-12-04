@@ -1,6 +1,6 @@
 import React, { useState, useCallback, useMemo, useEffect, useRef } from 'react'
 import { useSpyAccount } from '../../contexts/SpyMode'
-import { parseUnits, zeroAddress, type Address } from 'viem'
+import { parseUnits, type Address } from 'viem'
 import type { RawCurrency } from '../../types/currency'
 import { useSpotSwapQuote, type SpotSwapQuote } from '../../hooks/useSpotSwapQuote'
 import { compareAmountStrings } from '../lending/actions/format'
@@ -13,6 +13,8 @@ import { ErrorDisplay } from '../lending/tabs/trading/ErrorDisplay'
 import { usePriceQuery } from '../../hooks/prices/usePriceQuery'
 import { useSyncChain } from '../../hooks/useSyncChain'
 import { WalletConnect } from '../connect'
+import { nativeAddressFor } from '../../lib/native'
+import { isSvmChain } from '../../utils/address'
 import { getCurrency } from '../../lib/trade-helpers/utils'
 import { useDebounce } from '../../hooks/useDebounce'
 import { Logo } from '../common/Logo'
@@ -106,10 +108,10 @@ function SwapQuoteCard({
 }
 
 export function SpotSwapPanel({ chainId }: SpotSwapPanelProps) {
-  const { address: account } = useSpyAccount()
-  const { syncChain, currentChainId } = useSyncChain()
+  const { address: account } = useSpyAccount(chainId)
+  const { syncChain, isOnChain } = useSyncChain()
   const { data: tokensMap } = useTokenLists(chainId)
-  const isWrongChain = !!account && currentChainId !== Number(chainId)
+  const isWrongChain = !!account && !isOnChain(chainId)
 
   // Token selection state
   const [tokenIn, setTokenIn] = useState<RawCurrency | undefined>(undefined)
@@ -186,7 +188,10 @@ export function SpotSwapPanel({ chainId }: SpotSwapPanelProps) {
   const [slippage, setSlippage] = useState('0.5')
 
   // The permit switch (two-call gasless-approval flow, see sdk/permits.ts)
-  const [permitEnabled, setPermitEnabled] = useState(false)
+  // Permits are EIP-712 over an ERC-20 allowance: Solana has neither, so the
+  // switch is off there whatever it was left at on an EVM chain.
+  const [permitChoice, setPermitEnabled] = useState(false)
+  const permitEnabled = permitChoice && !isSvmChain(chainId)
 
   // Swap hook
   const {
@@ -241,7 +246,7 @@ export function SpotSwapPanel({ chainId }: SpotSwapPanelProps) {
   useEffect(() => {
     if (!tokensMap || Object.keys(tokensMap).length === 0) return
     if (!tokenIn) {
-      const native = getCurrency(chainId, zeroAddress)
+      const native = getCurrency(chainId, nativeAddressFor(chainId))
       if (native) {
         setTokenIn(native)
       }
@@ -729,7 +734,7 @@ export function SpotSwapPanel({ chainId }: SpotSwapPanelProps) {
             <div className="pt-1">
               <PermitToggle
                 enabled={permitEnabled}
-                disabled={!account}
+                disabled={!account || isSvmChain(chainId)}
                 onChange={(v) => {
                   setPermitEnabled(v)
                   reset()

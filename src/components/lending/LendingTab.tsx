@@ -16,6 +16,7 @@ import {
   buildPath,
   TAB_CHAIN_MODE,
   TAB_HAS_LENDER,
+  sameVmSelection,
 } from '../../utils/routes'
 import type { SubTab } from '../../utils/routes'
 import { useChainSelection, usePersistChainSelection } from '../../hooks/useChainSelection'
@@ -85,7 +86,6 @@ const PREFETCHABLE = [
 const EMPTY_CHAINS: string[] = []
 
 export function LenderTab() {
-  const { address: account } = useSpyAccount()
   const { maxRiskScore, setMaxRiskScore } = useRiskMode()
   const { chains, isLoading: isChainsLoading } = useChains()
   const navigate = useNavigate()
@@ -112,6 +112,9 @@ export function LenderTab() {
     maxChains,
   } = useChainSelection(activeTab, chainIdParam)
   const persistChains = usePersistChainSelection()
+  // One account per VM, and the selection never mixes VMs (`sameVmSelection`):
+  // its primary chain says whether "you" is the EVM or the Solana wallet.
+  const { address: account } = useSpyAccount(primaryChainId)
   const isMultiChain = chainMode === 'multi'
 
   // Warm the other tabs' chunks on idle — see PREFETCHABLE. Once, on mount:
@@ -143,12 +146,13 @@ export function LenderTab() {
   const setSelectedChains = useCallback(
     (next: string[]) => {
       if (next.length === 0) return
+      next = sameVmSelection(chainIds, next)
       persistChains(next, chainMode)
       // The lender segment is chain-scoped, so a chain change drops it and
       // lets the auto-select effect below pick a valid one for the new chain.
       navigate(buildPath(activeTab, next), { replace: true })
     },
-    [navigate, activeTab, chainMode, persistChains]
+    [navigate, activeTab, chainMode, persistChains, chainIds]
   )
 
   const setSelectedChain = useCallback(
