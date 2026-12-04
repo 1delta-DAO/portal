@@ -161,6 +161,12 @@ export interface UserConfigEntry {
 
 export interface UserSubAccount {
   health: number | null
+  /**
+   * Health against the LIQUIDATION thresholds, where the lender has LT ≠ LTV
+   * (Kamino, Euler, Fluid). `health` is the opening-side ratio and reads lower
+   * by LTV / LT. Normalized into `health` on ingest — see `useUserData`.
+   */
+  liquidationHealth?: number | null
   borrowCapacityUSD: number
   accountId: string
   balanceData: UserBalanceData

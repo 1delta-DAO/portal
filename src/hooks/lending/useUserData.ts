@@ -40,7 +40,13 @@ const ZERO_APR_DATA: UserAprData = {
 }
 
 function transformUserDataEntry(raw: RawLenderUserDataEntry): LenderUserDataEntry {
-  const subs = raw.data ?? []
+  // The server's `health` is the OPENING-side ratio (collateral at LTV), which
+  // sits at 1.00 on a max-borrowed Kamino position that the venue itself shows
+  // at 1.06. `liquidationHealth` is the venue's number and the one that decides
+  // liquidation — the same preference `/v1/data/earn` positions already apply.
+  const subs = (raw.data ?? []).map((s) =>
+    s.liquidationHealth != null ? { ...s, health: s.liquidationHealth } : s
+  )
 
   // Use top-level if provided, otherwise derive from first sub-account
   const balanceData = raw.balanceData ?? (subs.length > 0 ? subs[0].balanceData : ZERO_BALANCE_DATA)

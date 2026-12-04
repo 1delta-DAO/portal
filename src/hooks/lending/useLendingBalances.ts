@@ -3,12 +3,15 @@ import { useQueries, type UseQueryResult } from '@tanstack/react-query'
 import type { TokenBalance } from './useTokenBalances'
 
 import { apiFetch } from '../../sdk/http'
+import { SOLANA_CHAIN_ID } from '../../config/flags'
 
 interface LendingBalancesData {
   chainId: string
   account: string
   count: number
   items: TokenBalance[]
+  /** SVM only: native SOL, reported beside `items` rather than in it. */
+  native?: TokenBalance
 }
 
 /** A lending-compatible wallet balance, tagged with the chain it sits on. */
@@ -20,6 +23,18 @@ async function fetchLendingBalances(
   chainId: string,
   account: string
 ): Promise<ChainTokenBalance[]> {
+  // `/token/balances/lending` is EVM-only and rejects Solana outright. The plain
+  // `/token/balances` serves Solana with `assets` optional — omitted, it returns
+  // every curated mint the wallet holds, plus native SOL as a separate row.
+  if (chainId === SOLANA_CHAIN_ID) {
+    const data = await apiFetch<LendingBalancesData>('/v1/data/token/balances', {
+      params: { chainId, account },
+    })
+    const items =
+      data.native && Number(data.native.balanceRaw) > 0 ? [data.native, ...data.items] : data.items
+    return items.map((item) => ({ ...item, chainId }))
+  }
+
   const data = await apiFetch<LendingBalancesData>('/v1/data/token/balances/lending', {
     params: { chainId, account },
   })
