@@ -187,7 +187,7 @@ export const DepositPanel: React.FC<DepositPanelProps> = ({
       {isSpyMode && <SpyModeNotice />}
       {!isSpyMode && !account ? (
         <div className="w-full flex justify-center">
-          <WalletConnect />
+          <WalletConnect chainId={chainId} />
         </div>
       ) : !isSpyMode && isWrongChain ? (
         <button

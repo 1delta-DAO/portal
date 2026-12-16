@@ -617,7 +617,7 @@ export const EarnActionPanel: React.FC<Props> = ({ row, vocab, position }) => {
       {exec.error && <ErrorAlert error={exec.error} title="Transaction error" />}
 
       {!account ? (
-        <WalletConnect />
+        <WalletConnect chainId={row.chainId} />
       ) : (
         <div className="flex flex-col gap-1.5">
           {/* Approvals first, one at a time and in order. Showing them as

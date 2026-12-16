@@ -950,7 +950,7 @@ export function XChainSwapPanel({ chainId }: XChainSwapPanelProps) {
                 <div className="space-y-1.5">
                   {!account ? (
                     <div className="w-full flex justify-center">
-                      <WalletConnect />
+                      <WalletConnect chainId={fromChainId} />
                     </div>
                   ) : isWrongChain ? (
                     <button

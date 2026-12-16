@@ -186,7 +186,7 @@ const WalletGate: React.FC<Omit<WalletGateProps, 'account'> & { account?: string
   if (!account) {
     return (
       <div className="w-full flex justify-center">
-        <WalletConnect />
+        <WalletConnect chainId={chainId} />
       </div>
     )
   }

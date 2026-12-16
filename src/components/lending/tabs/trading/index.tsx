@@ -639,7 +639,7 @@ export function TradingDashboard({
           {isSpyMode && <SpyModeNotice />}
           {!isSpyMode && !account ? (
             <div className="w-full flex justify-center">
-              <WalletConnect />
+              <WalletConnect chainId={chainId} />
             </div>
           ) : !isSpyMode && isWrongChain ? (
             <button
@@ -715,7 +715,7 @@ export function TradingDashboard({
               {isSpyMode && <SpyModeNotice />}
               {!isSpyMode && !account ? (
                 <div className="w-full flex justify-center">
-                  <WalletConnect />
+                  <WalletConnect chainId={chainId} />
                 </div>
               ) : !isSpyMode && isWrongChain ? (
                 <button

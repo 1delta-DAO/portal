@@ -800,7 +800,7 @@ export function SpotSwapPanel({ chainId }: SpotSwapPanelProps) {
               <div className="space-y-1.5">
                 {!account ? (
                   <div className="w-full flex justify-center">
-                    <WalletConnect />
+                    <WalletConnect chainId={chainId} />
                   </div>
                 ) : isWrongChain ? (
                   <button
