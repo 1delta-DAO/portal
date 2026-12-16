@@ -1,11 +1,11 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import { useSpyAccount } from '../../contexts/SpyMode'
+import { accountOn, useSpyAccount, useVmAccounts } from '../../contexts/SpyMode'
 import { useRiskMode } from '../../contexts/RiskMode'
 import { useChains } from '../../hooks/useChains'
 import { ChainFilterSelect, ChainMultiSelect } from './shared/ChainFilter'
 import { RiskSelect } from './shared/RiskSelect'
-import { useUserData } from '../../hooks/lending/useUserData'
+import { mergeUserData, useUserData } from '../../hooks/lending/useUserData'
 import { useLendingLatest, useLenders } from '../../hooks/lending/usePoolData'
 import type { LenderInfoMap } from '../../sdk/lending-helper/marketTypes'
 import { useLendingBalancesMultiChain } from '../../hooks/lending/useLendingBalances'
@@ -19,7 +19,9 @@ import {
   TAB_HAS_LENDER,
   sameVmSelection,
   TAB_MIXES_VMS,
+  TAB_MAX_CHAINS,
 } from '../../utils/routes'
+import { isSvmChain } from '../../utils/address'
 import type { SubTab } from '../../utils/routes'
 import { useChainSelection, usePersistChainSelection } from '../../hooks/useChainSelection'
 import { Badge } from '../common/Badge'
@@ -118,6 +120,9 @@ export function LenderTab() {
   // (`sameVmSelection`), so its primary chain says whether "you" is the EVM or
   // the Solana wallet. Unified reads per chain and ignores this one.
   const { address: account } = useSpyAccount(primaryChainId)
+  // Both VMs' read accounts, for tabs whose selection mixes them
+  // (`TAB_MIXES_VMS`): there every row acts with its own chain's wallet.
+  const vmAccounts = useVmAccounts()
   const isMultiChain = chainMode === 'multi'
 
   // Warm the other tabs' chunks on idle — see PREFETCHABLE. Once, on mount:
@@ -140,7 +145,9 @@ export function LenderTab() {
       // writing it to the URL, so a single-chain tab entered from a 3-chain
       // Earn view doesn't end up with a URL advertising chains it isn't
       // rendering (which would then be what the user copies and shares).
-      const next = TAB_CHAIN_MODE[tab] === 'multi' ? chainIds : chainIds.slice(0, 1)
+      let next = TAB_CHAIN_MODE[tab] === 'multi' ? chainIds : chainIds.slice(0, 1)
+      if (!TAB_MIXES_VMS[tab]) next = next.filter((c) => isSvmChain(c) === isSvmChain(next[0]))
+      next = next.slice(0, TAB_MAX_CHAINS[tab])
       navigate(buildPath(tab, next, initialLender || undefined), { replace: true })
     },
     [navigate, chainIds, initialLender]
@@ -281,12 +288,52 @@ export function LenderTab() {
   // Positions span the whole selection. `/lending/user-positions` takes a
   // `chains` CSV natively, so this is one request whether the tab shows one
   // chain or five; every entry is tagged with its own `chainId`.
-  const { userData, isUserDataLoading, error, refetch } = useUserData({
-    chainIds,
+  //
+  // A selection that mixes VMs (`TAB_MIXES_VMS`) holds two wallets, and the
+  // endpoint reads one account per request — so the primary chain's VM is read
+  // as before and the OTHER VM's chains with their own wallet, then merged.
+  // Outside such tabs the second read has no chains and stays idle.
+  const primaryVmChains = useMemo(
+    () => chainIds.filter((c) => isSvmChain(c) === isSvmChain(primaryChainId)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [chainIds.join(','), primaryChainId]
+  )
+  const otherVmChains = useMemo(
+    () =>
+      TAB_MIXES_VMS[activeTab]
+        ? chainIds.filter((c) => isSvmChain(c) !== isSvmChain(primaryChainId))
+        : [],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [activeTab, chainIds.join(','), primaryChainId]
+  )
+  const otherVmAccount = otherVmChains.length ? accountOn(vmAccounts, otherVmChains[0]) : undefined
+  const primaryUser = useUserData({
+    chainIds: primaryVmChains,
     account,
     enabled: chainsReady && needsLenderInfo,
     lenders: userDataLenders,
   })
+  const otherUser = useUserData({
+    chainIds: otherVmChains,
+    account: otherVmAccount,
+    enabled: chainsReady && needsLenderInfo && otherVmChains.length > 0,
+    lenders: userDataLenders,
+  })
+  const userData = useMemo(
+    () =>
+      otherVmChains.length
+        ? mergeUserData(primaryUser.userData, otherUser.userData)
+        : primaryUser.userData,
+    [otherVmChains.length, primaryUser.userData, otherUser.userData]
+  )
+  const isUserDataLoading = primaryUser.isUserDataLoading || otherUser.isUserDataLoading
+  const error = primaryUser.error ?? otherUser.error
+  const primaryRefetch = primaryUser.refetch
+  const otherRefetch = otherUser.refetch
+  const refetch = useCallback(() => {
+    void primaryRefetch()
+    if (otherVmChains.length) void otherRefetch()
+  }, [primaryRefetch, otherRefetch, otherVmChains.length])
   // Token lists and wallet balances are Earn-only: the Swap and Cross-Chain
   // panels load their own, and the position tabs read metadata off the market
   // payload. Balances in particular are one request per chain.
@@ -462,7 +509,7 @@ export function LenderTab() {
         {OPTIMIZER_ENABLED && activeTab === 'optimize' && (
           <OptimizerTab
             chainIds={chainIds}
-            account={account}
+            accounts={vmAccounts}
             userData={userData}
             isUserDataLoading={isUserDataLoading}
             userDataError={error}

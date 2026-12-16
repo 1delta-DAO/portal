@@ -170,3 +170,82 @@ export function useUserData(params: {
     refetch,
   }
 }
+
+// ============================================================================
+// Cross-VM merge
+// ============================================================================
+
+const sumOpt = (a?: number, b?: number) =>
+  a == null && b == null ? undefined : (a ?? 0) + (b ?? 0)
+
+/** Weighted mean that stays finite when both weights are zero. */
+const wavg = (x: number, wx: number, y: number, wy: number) =>
+  wx + wy !== 0 ? (x * wx + y * wy) / (wx + wy) : 0
+
+/**
+ * Combine two summaries read for DIFFERENT accounts on disjoint chain sets —
+ * the EVM wallet's and the Solana wallet's, on a tab whose selection mixes
+ * VMs. Balances add; each APR is re-weighted by the base it is quoted on (net
+ * APRs by NAV, deposit-side by deposits, borrow-side by debt), which is how the
+ * server derives them for a single account.
+ */
+function mergeSummaries(a: UserDataSummary, b: UserDataSummary): UserDataSummary {
+  const ab = a.balanceData
+  const bb = b.balanceData
+  const balanceData: UserBalanceData = {
+    collateral: ab.collateral + bb.collateral,
+    collateralAllActive: ab.collateralAllActive + bb.collateralAllActive,
+    borrowDiscountedCollateral: sumOpt(
+      ab.borrowDiscountedCollateral,
+      bb.borrowDiscountedCollateral
+    ),
+    borrowDiscountedCollateralAllActive: sumOpt(
+      ab.borrowDiscountedCollateralAllActive,
+      bb.borrowDiscountedCollateralAllActive
+    ),
+    deposits: ab.deposits + bb.deposits,
+    debt: ab.debt + bb.debt,
+    adjustedDebt: sumOpt(ab.adjustedDebt, bb.adjustedDebt),
+    nav: ab.nav + bb.nav,
+    deposits24h: ab.deposits24h + bb.deposits24h,
+    debt24h: ab.debt24h + bb.debt24h,
+    nav24h: ab.nav24h + bb.nav24h,
+  }
+  const x = a.aprData
+  const y = b.aprData
+  const byNav = (k: 'apr' | 'rewardApr' | 'intrinsicApr') => wavg(x[k], ab.nav, y[k], bb.nav)
+  const byDep = (k: 'depositApr' | 'rewardDepositApr' | 'intrinsicDepositApr') =>
+    wavg(x[k], ab.deposits, y[k], bb.deposits)
+  const byDebt = (k: 'borrowApr' | 'rewardBorrowApr' | 'intrinsicBorrowApr') =>
+    wavg(x[k], ab.debt, y[k], bb.debt)
+  return {
+    balanceData,
+    aprData: {
+      apr: byNav('apr'),
+      rewardApr: byNav('rewardApr'),
+      intrinsicApr: byNav('intrinsicApr'),
+      depositApr: byDep('depositApr'),
+      rewardDepositApr: byDep('rewardDepositApr'),
+      intrinsicDepositApr: byDep('intrinsicDepositApr'),
+      borrowApr: byDebt('borrowApr'),
+      rewardBorrowApr: byDebt('rewardBorrowApr'),
+      intrinsicBorrowApr: byDebt('intrinsicBorrowApr'),
+      rewards: { ...x.rewards, ...y.rewards },
+    },
+    overallLeverage: balanceData.nav > 0 ? balanceData.deposits / balanceData.nav : 0,
+    activeLenders: a.activeLenders + b.activeLenders,
+    activeChains: a.activeChains + b.activeChains,
+    chains: [...a.chains, ...b.chains],
+  }
+}
+
+/** Merge two `useUserData` results for disjoint chain sets (see `mergeSummaries`). */
+export function mergeUserData(a: UserDataResult, b: UserDataResult): UserDataResult {
+  if (!b.raw && !b.summary) return a
+  if (!a.raw && !a.summary) return b
+  return {
+    raw: [...(a.raw ?? []), ...(b.raw ?? [])],
+    summary:
+      a.summary && b.summary ? mergeSummaries(a.summary, b.summary) : (a.summary ?? b.summary),
+  }
+}

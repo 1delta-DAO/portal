@@ -604,7 +604,7 @@ export const UserLenderPositionsTable: React.FC<UserLenderPositionsTableProps> =
               key={`${entry.chainId}-${entry.lender}`}
               entry={entry}
               tokens={tokensByChain[entry.chainId] ?? {}}
-              account={account}
+              account={entry.account || account}
               lenderInfoMap={lenderInfoMap}
             />
           ))}
@@ -790,7 +790,9 @@ export const UserLenderPositionsTable: React.FC<UserLenderPositionsTableProps> =
                             <PositionsList
                               positions={collectSubAccountPositions(subs[0] ?? entry.data[0])}
                               tokens={tokensByChain[entry.chainId] ?? {}}
-                              account={account}
+                              // The list can span VMs (EVM + Solana), each read with its own
+                              // wallet — act as the account the entry was read for.
+                              account={entry.account || account}
                               chainId={entry.chainId}
                               fixedLoans={fixedLoansByMarket(subs[0] ?? entry.data[0])}
                             />
@@ -844,7 +846,9 @@ export const UserLenderPositionsTable: React.FC<UserLenderPositionsTableProps> =
                               <PositionsList
                                 positions={positions}
                                 tokens={tokensByChain[entry.chainId] ?? {}}
-                                account={account}
+                                // The list can span VMs (EVM + Solana), each read with its own
+                                // wallet — act as the account the entry was read for.
+                                account={entry.account || account}
                                 chainId={entry.chainId}
                                 fixedLoans={fixedLoansByMarket(sub)}
                               />

@@ -45,10 +45,18 @@ export function tabFromSlug(slug: string | undefined): SubTab {
  * How many chains a multi-chain tab may select at once.
  *
  * `/lending/pools` is single-chain server-side, so Earn fans out one request
- * per selected chain — the cap is what keeps that fan-out (and the optimizer's
- * cross-chain ranking) bounded. 53 chains are wired in `wagmi.ts`.
+ * per selected chain — the cap is what keeps that fan-out bounded. 53 chains
+ * are wired in `wagmi.ts`.
  */
 export const MAX_MULTI_CHAINS = 5
+
+/**
+ * The optimizer's cap. `/lending/pairs/optimize` takes a `chainIds` CSV and
+ * ranks across all of them in ONE request (EVM and Solana alike), so more
+ * chains cost no extra round-trips — the cap only bounds URL length and the
+ * selector's chip row.
+ */
+export const MAX_OPTIMIZER_CHAINS = 20
 
 /**
  * Whether a tab's chain selection is one chain, several, or not applicable.
@@ -69,6 +77,17 @@ export const TAB_CHAIN_MODE: Record<SubTab, ChainMode> = {
   trading: 'single',
   swap: 'single',
   xswap: 'none',
+}
+
+/** How many chains each tab may select at once. */
+export const TAB_MAX_CHAINS: Record<SubTab, number> = {
+  earn: MAX_MULTI_CHAINS,
+  unified: MAX_MULTI_CHAINS,
+  optimize: MAX_OPTIMIZER_CHAINS,
+  lending: 1,
+  trading: 1,
+  swap: 1,
+  xswap: 1,
 }
 
 /**
@@ -113,7 +132,8 @@ export function parseChainIds(segment: string | undefined): string[] {
 export const TAB_MIXES_VMS: Record<SubTab, boolean> = {
   earn: false,
   unified: true,
-  optimize: false,
+  // Each pair row acts on its own chain, with that chain's VM's wallet.
+  optimize: true,
   lending: false,
   trading: false,
   swap: false,

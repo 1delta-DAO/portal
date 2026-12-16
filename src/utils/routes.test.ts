@@ -126,8 +126,9 @@ describe('lender slugs with case-significant keys (Solana)', () => {
 })
 
 describe('tabs that mix VMs', () => {
-  it('only Unified reads per chain', () => {
+  it('Unified and the Optimizer read per chain', () => {
     expect(TAB_MIXES_VMS.unified).toBe(true)
+    expect(TAB_MIXES_VMS.optimize).toBe(true)
     expect(TAB_MIXES_VMS.earn).toBe(false)
   })
 })

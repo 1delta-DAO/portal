@@ -1,8 +1,8 @@
 import { useCallback, useMemo } from 'react'
 
 import {
-  MAX_MULTI_CHAINS,
   TAB_CHAIN_MODE,
+  TAB_MAX_CHAINS,
   TAB_MIXES_VMS,
   parseChainIds,
   type ChainMode,
@@ -68,6 +68,7 @@ export interface ChainSelection {
  */
 export function useChainSelection(tab: SubTab, chainIdParam: string | undefined): ChainSelection {
   const mode = TAB_CHAIN_MODE[tab]
+  const maxChains = TAB_MAX_CHAINS[tab]
 
   return useMemo(() => {
     const fromUrl = parseChainIds(chainIdParam)
@@ -92,16 +93,16 @@ export function useChainSelection(tab: SubTab, chainIdParam: string | undefined)
 
     // A single-chain tab reached with a multi-chain URL (tab switch, shared
     // link) collapses to the first entry rather than erroring.
-    const chainIds = mode === 'multi' ? resolved.slice(0, MAX_MULTI_CHAINS) : resolved.slice(0, 1)
+    const chainIds = resolved.slice(0, mode === 'multi' ? maxChains : 1)
 
     return {
       chainIds,
       primaryChainId: chainIds[0],
       mode,
       isHidden: mode === 'none',
-      maxChains: mode === 'multi' ? MAX_MULTI_CHAINS : 1,
+      maxChains: mode === 'multi' ? maxChains : 1,
     }
-  }, [tab, mode, chainIdParam])
+  }, [tab, mode, maxChains, chainIdParam])
 }
 
 /**

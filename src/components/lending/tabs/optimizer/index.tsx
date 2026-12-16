@@ -10,6 +10,7 @@ import type { LenderInfo } from '../../../../sdk/lending-helper/poolTypes'
 import type { UserDataResult } from '../../../../sdk/lending-helper/userPositionTypes'
 import { useDebounce } from '../../../../hooks/useDebounce'
 import { useRiskMode } from '../../../../contexts/RiskMode'
+import { accountOn, type VmAccounts } from '../../../../contexts/SpyMode'
 import { TokenMultiPicker } from './TokenMultiPicker'
 import { OptimizerTable, pairKey } from './OptimizerTable'
 import { PairActionPanel } from './PairActionPanel'
@@ -45,7 +46,11 @@ interface Props {
    * filters from token addresses to asset *groups* — see `apiFilters` below.
    */
   chainIds: string[]
-  account?: string
+  /**
+   * Both VMs' read accounts. The selection may mix EVM chains and Solana
+   * (`TAB_MIXES_VMS`), so every pair acts with the wallet of its OWN chain.
+   */
+  accounts: VmAccounts
   /**
    * User lending positions, threaded down from LenderTab (which already
    * fetches all-lender positions on the optimize tab). Feeds the ported
@@ -313,7 +318,7 @@ function loadPersisted(scope: string): Partial<PersistedOptimizerState> | null {
 
 export function OptimizerTab({
   chainIds,
-  account,
+  accounts,
   userData,
   isUserDataLoading,
   userDataError,
@@ -321,6 +326,11 @@ export function OptimizerTab({
 }: Props) {
   const isMultiChain = chainIds.length > 1
   const primaryChainId = chainIds[0]
+  // Any wallet the selection reads with — gates the positions panel, which
+  // itself acts per entry with the account that entry was read for.
+  const account = chainIds.map((c) => accountOn(accounts, c)).find(Boolean) ?? undefined
+  // The open pair's own wallet: the Solana one for a Solana row, else the EVM one.
+  const rowAccount = (row: OptimizerPairRow) => accountOn(accounts, row.chainId)
   // Storage + reset key: one bucket per single chain, one shared bucket for
   // every multi-chain selection.
   const stateScope = isMultiChain ? MULTI_SCOPE : primaryChainId
@@ -1008,7 +1018,7 @@ export function OptimizerTab({
           <aside className="w-80 shrink-0 self-start">
             <PairActionPanel
               row={selectedRow}
-              account={account}
+              account={rowAccount(selectedRow)}
               onClose={() => setSelectedRow(null)}
               lenderName={lenderInfoMap[selectedRow.lenderKey]?.name}
               lenderLogo={lenderInfoMap[selectedRow.lenderKey]?.logoURI}
@@ -1030,7 +1040,7 @@ export function OptimizerTab({
           >
             <PairActionPanel
               row={selectedRow}
-              account={account}
+              account={rowAccount(selectedRow)}
               onClose={() => setSelectedRow(null)}
               lenderName={lenderInfoMap[selectedRow.lenderKey]?.name}
               lenderLogo={lenderInfoMap[selectedRow.lenderKey]?.logoURI}
