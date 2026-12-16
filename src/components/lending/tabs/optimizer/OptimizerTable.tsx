@@ -114,7 +114,9 @@ const fmtLev = (n: number | undefined) => (n == null || Number.isNaN(n) ? '–' 
 const fmtTok = (n: number | undefined, sym?: string) =>
   n == null
     ? '–'
-    : `${n.toLocaleString(undefined, { maximumFractionDigits: 4 })}${sym ? ` ${sym}` : ''}`
+    : `${n.toLocaleString(undefined, { maximumFractionDigits: Math.abs(n) >= 100 ? 2 : 4 })}${
+        sym ? ` ${sym}` : ''
+      }`
 
 /** Rewards are folded into the legs by the backend: `depositAprLong` already
  *  INCLUDES `rewardAprLong`, and `borrowAprShort` is already NET of
@@ -185,64 +187,53 @@ function LegRates({ row }: { row: OptimizerPairRow }) {
   )
 }
 
-/** The "rwd in legs" + "base … · rwd @ lev" sublines. Rendered as block-level
- *  divs so this drops into both the flex-col table cell and the card's
- *  text-right stack. */
+/** One compact "base … · +x% rwd" subline. The per-leg reward split and the
+ *  loop amplification live in the tooltip — spelled out inline they wrapped
+ *  the Net APR column into a tall stack. Block-level so it drops into both the
+ *  flex-col table cell and the card's text-right stack. */
 function RewardLines({ row }: { row: OptimizerPairRow }) {
   const { dep, brw, levDep, levBrw, lev } = rewardSplit(row)
   const uplift = row.aprTotal - row.aprBase
   const showUplift = Math.abs(uplift) > 0.0002
   const showLegs = hasRwd(dep) || hasRwd(brw)
   if (!showUplift && !showLegs) return null
+  const legs = [
+    hasRwd(dep) ? `${fmtDeltaPct(dep)} deposit` : null,
+    // Borrow rewards reduce the borrow cost, so they read as negative here —
+    // same convention as the lending/earn tables.
+    hasRwd(brw) ? `${fmtDeltaPct(-brw)} borrow` : null,
+  ]
+    .filter(Boolean)
+    .join(', ')
+  const title = [
+    'Base = Net APR excluding rewards — the sustainable rate; incentives are typically transient.',
+    showLegs ? `Rewards already contained in the 1× leg rates: ${legs}.` : null,
+    showUplift && showLegs
+      ? `The ${fmtDeltaPct(uplift)} uplift is those rewards amplified by the loop: ${fmtLev(
+          lev
+        )} · ${fmtDeltaPct(dep)} deposit = ${fmtDeltaPct(levDep)}${
+          hasRwd(brw)
+            ? `, ${fmtLev(Math.max(lev - 1, 0))} · ${fmtPct(brw)} borrow = ${fmtDeltaPct(levBrw)}`
+            : ''
+        }.`
+      : null,
+  ]
+    .filter(Boolean)
+    .join(' ')
   return (
-    <>
-      {showLegs && (
-        <div
-          className="text-[10px] text-warning/80"
-          title="Reward incentives already contained in the 1× leg rates above — the deposit reward is added to the deposit APR, the borrow reward is subtracted from the borrow APR."
-        >
-          rwd in legs:{' '}
-          {[
-            hasRwd(dep) ? `${fmtDeltaPct(dep)} dep` : null,
-            // Borrow rewards reduce the borrow cost, so they read as negative
-            // here — same convention as the lending/earn tables.
-            hasRwd(brw) ? `${fmtDeltaPct(-brw)} brw` : null,
-          ]
-            .filter(Boolean)
-            .join(' · ')}
-        </div>
-      )}
-      {showUplift && (
-        <div
-          className="text-[10px] text-base-content/50"
-          title={
-            showLegs
-              ? `Net APR excluding rewards — the sustainable rate; incentives are typically transient. The ${fmtDeltaPct(
-                  uplift
-                )} uplift is the leg rewards amplified by the loop: ${fmtLev(lev)} · ${fmtDeltaPct(
-                  dep
-                )} deposit = ${fmtDeltaPct(levDep)}${
-                  hasRwd(brw)
-                    ? `, ${fmtLev(Math.max(lev - 1, 0))} · ${fmtPct(brw)} borrow = ${fmtDeltaPct(
-                        levBrw
-                      )}`
-                    : ''
-                }.`
-              : 'Net APR excluding rewards — the sustainable rate. Reward incentives are typically transient.'
-          }
-        >
+    <div className="text-[10px] text-base-content/50 whitespace-nowrap" title={title}>
+      {showUplift ? (
+        <>
           base{' '}
           <span className={row.aprBase < 0 ? 'text-error' : 'text-success'}>
             {fmtPct(row.aprBase)}
           </span>
-          <span className="text-warning">
-            {' '}
-            · {fmtDeltaPct(uplift)} rwd
-            {lev > 1 ? ` @ ${fmtLev(lev)}` : ''}
-          </span>
-        </div>
+          <span className="text-warning"> · {fmtDeltaPct(uplift)} rwd</span>
+        </>
+      ) : (
+        <span className="text-warning">incl. rwd</span>
       )}
-    </>
+    </div>
   )
 }
 
@@ -268,7 +259,7 @@ function AmountCell({ tok, usd, sym }: { tok?: number; usd?: number; sym?: strin
   if (tok == null && usd == null) return <td className="text-right">–</td>
   return (
     <td className="text-right">
-      <div className="flex flex-col items-end leading-tight">
+      <div className="flex flex-col items-end leading-tight whitespace-nowrap tabular-nums">
         <span>
           {tok != null ? fmtTok(tok, sym) : usd != null ? <UsdAmount value={usd} /> : '–'}
         </span>
@@ -399,18 +390,20 @@ function ChainTag({ chainId, show = true }: { chainId: string; show?: boolean })
 }
 
 /**
- * Asset cell. Clicking the *logo* opens a detail popover (address / price /
- * chain + market IRM); clicking the symbol/name falls through to the row's
- * open-panel handler — so row selection stays the primary, obvious action and
- * the popover is a small deliberate affordance on the icon. `marketUid` + the
- * side's rate light up the "Mkt ID" and IRM rows.
+ * One side of the pair, on a single line: logo + symbol + risk dot. Clicking
+ * the *logo* opens a detail popover (address / price / chain + market IRM);
+ * clicking the symbol falls through to the row's open-panel handler — so row
+ * selection stays the primary, obvious action and the popover is a small
+ * deliberate affordance on the icon. The token's long name moved into the
+ * popover / hover title: it was the widest and least useful thing in the row.
  */
-function AssetCell({
+function AssetLine({
   asset,
   marketUid,
   depositRate,
   borrowRate,
-  autoBalanced = false,
+  muted = false,
+  children,
 }: {
   asset: OptimizerPairRow['collateral']
   marketUid?: string
@@ -418,17 +411,13 @@ function AssetCell({
   depositRate?: number
   /** Borrow rate for this market, in PERCENT (debt side only). */
   borrowRate?: number
-  /**
-   * This side is a two-token DEX LP, not the single asset the cell is named
-   * after. Collateral side only today — Fluid's smart DEBT vaults are the
-   * mirror case and simply do not reach the pair book yet.
-   */
-  autoBalanced?: boolean
+  muted?: boolean
+  children?: ReactNode
 }) {
   return (
-    <div className="flex items-center gap-2 min-w-0">
+    <div className="flex items-center gap-1.5 min-w-0">
       {/* Logo-only popover trigger; stopPropagation so it doesn't also select
-          the row. The label beside it stays a row-select target. */}
+          the row. */}
       <span className="shrink-0" onClick={(e) => e.stopPropagation()}>
         <AssetPopover
           address={asset.address}
@@ -443,20 +432,40 @@ function AssetCell({
           currentBorrowRate={borrowRate}
         />
       </span>
-      <div className="min-w-0">
-        <div className="font-medium text-sm flex items-center gap-1.5">
-          <span className="truncate">{asset.symbol ?? asset.address.slice(0, 6)}</span>
-          <AssetRiskDot label={asset.riskLabel} />
-        </div>
-        {/* The pill replaces the asset's long name rather than joining it: on a
-            basket row the name ("USD Coin") is the least useful thing in the
-            cell, because the position is NOT that asset. */}
-        {autoBalanced ? (
-          <AutoBalancedPill className="mt-0.5" />
-        ) : (
-          <div className="text-[10px] text-base-content/50 truncate">{asset.name}</div>
-        )}
-      </div>
+      <span
+        className={`truncate text-sm ${muted ? 'text-base-content/70' : 'font-medium'}`}
+        title={asset.name}
+      >
+        {asset.symbol ?? asset.address.slice(0, 6)}
+      </span>
+      <AssetRiskDot label={asset.riskLabel} />
+      {children}
+    </div>
+  )
+}
+
+/**
+ * Collateral over debt in one narrow column. Replaces two full-width
+ * Collateral / Debt cells (logo + symbol + long name each), which pushed the
+ * numeric columns off-screen once the action panel opened beside the table.
+ */
+function PairCell({ row }: { row: OptimizerPairRow }) {
+  return (
+    <div className="flex flex-col gap-1 min-w-0 max-w-[11rem]">
+      <AssetLine
+        asset={row.collateral}
+        marketUid={row.marketLongUid}
+        depositRate={row.depositAprEffective * 100}
+      >
+        {/* On a basket row the position is NOT the named asset — say so. */}
+        {row.autoBalancedLong && <AutoBalancedPill className="shrink-0" />}
+      </AssetLine>
+      <AssetLine
+        asset={row.debt}
+        marketUid={row.marketShortUid}
+        borrowRate={row.borrowAprEffective * 100}
+        muted
+      />
     </div>
   )
 }
@@ -672,9 +681,9 @@ export function OptimizerTable({
   selectedKey,
 }: Props) {
   const navigate = useNavigate()
-  // Base columns (Collateral, Debt, Lender, Net APR, LTV/Lev, Util., Borrow
-  // liq., Details) = 8, plus whichever amount columns are active.
-  const colSpan = 8 + (showMaxDebt ? 1 : 0) + (showMinCollateral ? 1 : 0)
+  // Base columns (Pair, Lender, Net APR, LTV/Lev, Util., Borrow liq.,
+  // Details) = 7, plus whichever amount columns are active.
+  const colSpan = 7 + (showMaxDebt ? 1 : 0) + (showMinCollateral ? 1 : 0)
 
   const baseQuery = (row: OptimizerPairRow) => ({
     // Market UIDs first — they name exactly one market each, which token
@@ -715,8 +724,9 @@ export function OptimizerTable({
         <table className="table table-sm">
           <thead>
             <tr>
-              <th>Collateral</th>
-              <th>Debt</th>
+              <th className="whitespace-nowrap">
+                Collateral <span className="text-base-content/40">/ Debt</span>
+              </th>
               <th>Lender</th>
               <th className="text-right">Net APR</th>
               <th className="text-right">LTV / Lev</th>
@@ -724,7 +734,9 @@ export function OptimizerTable({
               <th className="text-right">Borrow liq.</th>
               {showMaxDebt && <th className="text-right">Max debt</th>}
               {showMinCollateral && <th className="text-right">Min collateral</th>}
-              <th className="text-right">Details</th>
+              <th className="w-0">
+                <span className="sr-only">Details</span>
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -741,19 +753,7 @@ export function OptimizerTable({
                   onClick={onSelectPair ? () => onSelectPair(row) : undefined}
                 >
                   <td>
-                    <AssetCell
-                      asset={row.collateral}
-                      marketUid={row.marketLongUid}
-                      depositRate={row.depositAprEffective * 100}
-                      autoBalanced={row.autoBalancedLong}
-                    />
-                  </td>
-                  <td>
-                    <AssetCell
-                      asset={row.debt}
-                      marketUid={row.marketShortUid}
-                      borrowRate={row.borrowAprEffective * 100}
-                    />
+                    <PairCell row={row} />
                   </td>
                   <td>
                     <div className="flex flex-col gap-0.5 min-w-0">
@@ -771,7 +771,7 @@ export function OptimizerTable({
                     </div>
                   </td>
                   <td className="text-right">
-                    <div className="flex flex-col items-end leading-tight">
+                    <div className="flex flex-col items-end leading-tight tabular-nums">
                       <span
                         className={`font-semibold ${
                           aprIsIndicative(row)
@@ -785,7 +785,7 @@ export function OptimizerTable({
                         {fmtPct(row.aprTotal)}
                         {aprIsIndicative(row) ? '*' : ''}
                       </span>
-                      <span className="text-[10px] text-base-content/50">
+                      <span className="text-[10px] text-base-content/50 whitespace-nowrap">
                         <LegRates row={row} />
                         {row.maturityDays != null && (
                           <span
@@ -800,38 +800,36 @@ export function OptimizerTable({
                             className="ml-1 text-warning"
                             title="This borrow cost is a one-time origination / mint fee paid UPFRONT when you open the position — not an ongoing rate. Shown amortized over 1 year (Net APR uses the same)."
                           >
-                            · {fmtPct(row.originationFeeShort)} upfront fee
+                            · {fmtPct(row.originationFeeShort)} fee
                           </span>
                         ) : null}
                       </span>
                       <RewardLines row={row} />
                       {row.netAprAtAmount != null && (
                         <span
-                          className="text-[10px] text-info"
-                          title="Net APR at your entered amount — the rate curves re-priced at the position size (incl. rewards)"
+                          className="text-[10px] text-info whitespace-nowrap"
+                          title={`Net APR at your entered amount — the rate curves re-priced at the position size (incl. rewards)${
+                            row.netAprAtAmountBase != null &&
+                            Math.abs(row.netAprAtAmountBase - row.netAprAtAmount) > 0.0002
+                              ? `. Excluding rewards: ${fmtPct(row.netAprAtAmountBase)}`
+                              : ''
+                          }`}
                         >
                           @ size {fmtPct(row.netAprAtAmount)}
-                          {row.netAprAtAmountBase != null &&
-                            Math.abs(row.netAprAtAmountBase - row.netAprAtAmount) > 0.0002 && (
-                              <span className="text-base-content/50">
-                                {' · base '}
-                                {fmtPct(row.netAprAtAmountBase)}
-                              </span>
-                            )}
                         </span>
                       )}
                     </div>
                   </td>
                   <td className="text-right">
-                    <div className="flex flex-col items-end leading-tight">
+                    <div className="flex flex-col items-end leading-tight tabular-nums">
                       <span>{fmtPct(row.ltv)}</span>
                       <span className="text-[10px] text-base-content/50">
                         {fmtLev(row.maxLeverage)}
                       </span>
                     </div>
                   </td>
-                  <td className="text-right">{fmtPct(row.utilizationShort)}</td>
-                  <td className="text-right">
+                  <td className="text-right tabular-nums">{fmtPct(row.utilizationShort)}</td>
+                  <td className="text-right whitespace-nowrap">
                     <UsdAmount value={row.borrowLiquidityUsdShort || row.totalLiquidityUsdShort} />
                   </td>
                   {showMaxDebt && (
@@ -848,17 +846,17 @@ export function OptimizerTable({
                       sym={row.collateral.symbol}
                     />
                   )}
-                  <td className="text-right whitespace-nowrap">
+                  <td className="text-right whitespace-nowrap px-1">
                     <button
                       type="button"
-                      className="btn btn-xs btn-ghost gap-1"
+                      className="btn btn-xs btn-ghost btn-square"
                       title={`Open ${row.collateral.symbol ?? 'this pair'} / ${row.debt.symbol ?? ''} in the Loop tab`}
+                      aria-label="Details"
                       onClick={(e) => {
                         e.stopPropagation()
                         goLoop(row)
                       }}
                     >
-                      Details
                       <ExternalLinkIcon />
                     </button>
                   </td>
