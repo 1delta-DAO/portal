@@ -43,8 +43,39 @@ import {
   fetchLoopRangeWithSimulation,
   fetchLoopRange,
   type LoopRangeEntry,
+  type LoopRangeSimulationBody,
 } from '../../../../../sdk/lending-helper/fetchLoopRange'
 import { displaySymbol } from '../../../../../lib/lib-utils/wnative'
+
+/** A position with nothing in it — the loop-range simulation input when there
+ *  is no wallet (and so no state for the GET range endpoint to read). */
+const EMPTY_POSITION_BODY: LoopRangeSimulationBody = {
+  balanceData: {
+    borrowDiscountedCollateral: 0,
+    collateral: 0,
+    debt: 0,
+    adjustedDebt: 0,
+    deposits: 0,
+    nav: 0,
+    deposits24h: 0,
+    debt24h: 0,
+    nav24h: 0,
+  },
+  aprData: {
+    apr: 0,
+    borrowApr: 0,
+    depositApr: 0,
+    rewards: {},
+    rewardApr: 0,
+    rewardDepositApr: 0,
+    rewardBorrowApr: 0,
+    intrinsicApr: 0,
+    intrinsicDepositApr: 0,
+    intrinsicBorrowApr: 0,
+  },
+  modeId: '0',
+  positions: [],
+}
 
 function LoopRangeInfo({
   loopRange,
@@ -515,7 +546,11 @@ export const LoopAction: React.FC<TradingActionProps> = ({
             })
           : account
             ? await fetchLoopRange({ ...filterParams, account })
-            : null
+            : // No wallet: the GET needs an account to read state from, so
+              // simulate an empty position instead. Without this there is no
+              // max, and the Amount presets (25%…Max) stay disabled even
+              // though the market's range is perfectly well defined.
+              await fetchLoopRangeWithSimulation({ ...filterParams, body: EMPTY_POSITION_BODY })
 
         if (cancelled) return
         setLoopRange(result?.success && result.data?.length ? result.data[0] : null)
@@ -848,6 +883,15 @@ export const LoopAction: React.FC<TradingActionProps> = ({
             <label className="label-text text-xs whitespace-nowrap shrink-0">Amount</label>
             <AmountQuickButtons
               maxAmount={loopRange?.amountInStr ?? '0'}
+              // The max loop size scales with the margin, so with no pay
+              // amount there is nothing to take a percentage of yet.
+              disabledHint={
+                loopRangeLoading
+                  ? 'Loading max loop size…'
+                  : !payAmount
+                    ? 'Enter a pay amount first — the max loop size scales with your margin'
+                    : 'No loop size available for this pair'
+              }
               onSelect={(v) => {
                 setDebtAmount(v)
                 reset()

@@ -11,6 +11,8 @@ interface AmountQuickButtonsProps {
   decimals?: number
   /** Override the default preset fractions (25/50/75/Max). */
   presets?: { label: string; fraction: number }[]
+  /** Tooltip on the disabled buttons (default: "No balance to scale from"). */
+  disabledHint?: string
 }
 
 const defaultEntries = [
@@ -26,6 +28,7 @@ export const AmountQuickButtons: React.FC<AmountQuickButtonsProps> = ({
   onMax,
   decimals,
   presets,
+  disabledHint = 'No balance to scale from',
 }) => {
   const entries = presets ?? defaultEntries
   const n = parseFloat(maxAmount)
@@ -33,7 +36,7 @@ export const AmountQuickButtons: React.FC<AmountQuickButtonsProps> = ({
   // nothing to scale (no wallet balance / no withdrawable / no borrowable),
   // they render disabled with a tooltip rather than silently disappearing.
   const hasMax = !!maxAmount && Number.isFinite(n) && n > 0
-  const disabledTitle = hasMax ? undefined : 'No balance to scale from'
+  const disabledTitle = hasMax ? undefined : disabledHint
 
   return (
     <div className="flex items-center gap-1">
